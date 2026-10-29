@@ -35,3 +35,7 @@ python3 -I $R/bench/codesession.py --repo /path/to/repo --name code_jev --run-id
 ```
 
 Check the own-work answers against the saved `diff` in `results/<name>.json`. The automatic key handles one added `Field` and one `def`, so it can misread richer edits.
+
+## Jev ranking before/after
+
+`compare-ranking.sh provider/model-id [--with-native]` runs `longrun.py --plain-facts` for v0.3.1 (extracted from its git tag) and then for the working tree, one after the other. Facts carry no NOTE/CORRECTION markers. Each quiz is asked first with all tools disabled, which shows what the checkpoint holds, and then with `jev_recall` allowed. It writes `results/rank_<arm>.json`, `results/rank_<arm>_growth.json` and `logs_rank_<arm>.txt`. With `--with-native`, expect about 80 minutes on a 27B local model; about 55 without.

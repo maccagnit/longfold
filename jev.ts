@@ -57,9 +57,25 @@ export async function select(candidates, goal, { key, signal, fetchImpl = fetch,
     const answers = candidates.map((_, i) => data.answers?.[`r${i}`]);
     if (!answers.every(validChoice)) throw new Error("invalid_response");
     return { choices: answers.map(a => a.choice === "ARCHIVE" && a.probabilities.ARCHIVE < 0.9 ? "SUMMARIZE" : a.choice),
+      // How strongly Jev wants the text kept exact, for ranking a pool larger than what fits.
+      scores: answers.map(({ probabilities: q }) => q.KEEP + q.UNCERTAIN + q.SUMMARIZE / 2),
       status: "ok", requests: 1, inputTokens: data.usage?.input_tokens ?? null };
   } catch {
     signal?.throwIfAborted();
     return { ...fallback, status: timer.signal.aborted ? "timeout" : "unavailable", requests: 1 };
   } finally { clearTimeout(timeout); }
+}
+
+// A pool larger than one request: batches of 8 in parallel. Any failed batch fails the whole
+// ranking, so callers fall back to the local selection rather than mixing judged and unjudged text.
+export async function rank(candidates, goal, options) {
+  const batches = [];
+  for (let i = 0; i < candidates.length; i += 8) batches.push(candidates.slice(i, i + 8));
+  const results = [];
+  // At most 4 requests in flight: cheap calls, but no burst against the API's rate limits.
+  for (let i = 0; i < batches.length; i += 4) results.push(...await Promise.all(batches.slice(i, i + 4).map(batch => select(batch, goal, options))));
+  const tokens = results.map(r => r.inputTokens);
+  return { status: results.find(r => r.status !== "ok")?.status ?? "ok", choices: results.flatMap(r => r.choices),
+    scores: results.flatMap(r => r.scores ?? r.choices.map(() => 0)), requests: results.reduce((n, r) => n + r.requests, 0),
+    inputTokens: tokens.every(t => typeof t === "number") ? tokens.reduce((a, b) => a + b, 0) : null };
 }

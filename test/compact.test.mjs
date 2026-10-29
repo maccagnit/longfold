@@ -21,7 +21,9 @@ const goodSummary = async ()=>({content:[{type:'text',text:'Ledger work is in pr
 test('bounded checkpoint, exact requests, originals and native boundary unchanged',async()=>{
   const e=fixture(), before=structuredClone(e.branchEntries);let requests=0;
   const r=await compact(e,{key:'fake',fetchImpl:fakeFetch('SUMMARIZE',p=>{requests++;assert(Object.keys(p.questions).length<=8);assert(JSON.stringify(p).length<=14000)}),summarize:goodSummary});
-  assert.equal(requests,1);assert(r.compaction.summary.includes(e.preparation.messagesToSummarize[0].content));
+  // One request per batch of 8 over the ranked pool, never more questions than one request allows.
+  assert.equal(requests,Math.ceil(makePlan(e).pool.length/8));assert.equal(r.compaction.details.metrics.jevRequests,requests);
+  assert(r.compaction.summary.includes(e.preparation.messagesToSummarize[0].content));
   assert.equal(r.compaction.firstKeptEntryId,'tail');assert.equal(r.compaction.usage.output,30);
   assert(tokens(r.compaction.summary)<=LIMITS.checkpointTokens);assert.deepEqual(e.branchEntries,before);
   assert(r.compaction.details.metrics.savedEstimate>10000);
@@ -40,8 +42,9 @@ test('no key means no hosted call',async()=>{
   assert.equal(r.compaction.details.metrics.jevRequests,0);assert.equal(r.compaction.details.metrics.jev,'missing_key');
 });
 test('Jev unavailable falls back without retries',async()=>{
-  let n=0;const r=await compact(fixture(),{key:'fake',fetchImpl:async()=>{n++;throw Error('down')},summarize:goodSummary});
-  assert.equal(n,1);assert.equal(r.compaction.details.metrics.jev,'unavailable');
+  let n=0;const e=fixture();const r=await compact(e,{key:'fake',fetchImpl:async()=>{n++;throw Error('down')},summarize:goodSummary});
+  assert.equal(n,Math.ceil(makePlan(e).pool.length/8));assert.equal(r.compaction.details.metrics.jev,'unavailable');
+  assert.equal(r.compaction.details.metrics.jevRanked,0);
 });
 test('Jev timeout is bounded; user abort propagates',async()=>{
   const fetchImpl=async(_,o)=>new Promise((_,reject)=>o.signal.addEventListener('abort',()=>reject(Error('abort')),{once:true}));
@@ -69,7 +72,8 @@ test('summary failure retains prior checkpoint and KEEP evidence',async()=>{
   const e=fixture();e.preparation.previousSummary='A previously validated result: balance=17';
   const r=await compact(e,{key:'fake',fetchImpl:fakeFetch('KEEP'),summarize:async()=>{throw Error('down')}});
   assert.equal(r.compaction.details.metrics.mode,'extractive');assert(r.compaction.summary.includes('balance=17'));
-  for (const c of makePlan(e).candidates) assert(r.compaction.summary.includes(c.text));
+  const kept=r.compaction.details.state.evidence;assert.equal(kept.length,8);
+  for (const c of kept) assert(r.compaction.summary.includes(c.text));
 });
 test('an oversized user request becomes a labelled excerpt instead of blocking compaction',async()=>{
   const e=fixture(0);e.preparation.messagesToSummarize[0].content='Do not remove this constraint. '.repeat(600);
@@ -180,14 +184,14 @@ test('requests above pinTokens are bounded even when they would fit the reclaim 
   assert(r.compaction.summary.includes('Exact user constraint.'));assert(!r.compaction.summary.includes(e.preparation.messagesToSummarize[0].content));
 });
 // Chains compactions the way Pi does: previous checkpoint becomes previousSummary + branch entry.
-async function chain(rounds,messagesFor){
+async function chain(rounds,messagesFor,options={}){
   let previous;const out=[];
   for(let round=0;round<rounds;round++){
     const messages=messagesFor(round);
     const e={signal:new AbortController().signal,preparation:{messagesToSummarize:messages,turnPrefixMessages:[],tokensBefore:80000,firstKeptEntryId:'tail',previousSummary:previous?.summary,
       fileOps:{read:new Set([`/repo/read-${round}.py`]),written:new Set(),edited:new Set(round%2?[]:[`/repo/edit-${round}.py`])}},
       branchEntries:[...(previous?[{type:'compaction',summary:previous.summary,details:previous.details}]:[]),...messages.map((message,i)=>({type:'message',id:`c${round}m${i}`,message}))]};
-    const r=await compact(e);assert(r.compaction,JSON.stringify(r));previous=r.compaction;out.push(previous);
+    const r=await compact(e,options);assert(r.compaction,JSON.stringify(r));previous=r.compaction;out.push(previous);
   }
   return out;
 }
@@ -266,4 +270,29 @@ test('the newest pin keeps its marked lines even when its first and last lines a
   const e=fixture(0);e.preparation.messagesToSummarize[0].content=content;
   const r=await compact(e);assert(r.compaction);assert.equal(r.compaction.details.metrics.pins,'bounded');
   for(const note of notes) assert(r.compaction.summary.includes(note),note);
+});
+
+// Fake Jev that judges each candidate by its text: KEEP when it contains the needle.
+const judgeBy=needle=>async(url,opts)=>{const p=JSON.parse(opts.body);
+  return {ok:true,json:async()=>({answers:Object.fromEntries(p.state.candidates.map((c,i)=>[`r${i}`,answer(c.text.includes(needle)?'KEEP':'SUMMARIZE',0.9)])),usage:{input_tokens:100}})};};
+// The hard case for local rules: a plain fact in the middle of a pasted request.
+const plainRounds=round=>[...(round===0?[{role:'user',content:`Pasting the setup log:\n${routine(30)}\nBy the way, the deploy key id is K-77; we will need it at the end.\n${routine(30)}`}]:[]),
+  ...Array.from({length:12},(_,k)=>({role:'user',content:`Round ${round}.${k}: ${routine(40)}`})),{role:'toolResult',content:[{type:'text',text:routine(400)}]}];
+test('Jev keeps an unmarked old fact that the local pin rules evict',async()=>{
+  const local=await chain(8,plainRounds);
+  assert(!local.at(-1).summary.includes('K-77'),'without Jev the unmarked fact is only reachable by jev_recall');
+  const judged=await chain(8,plainRounds,{key:'fake',fetchImpl:judgeBy('K-77')});
+  assert(judged.at(-1).summary.includes('the deploy key id is K-77'));
+  const m=judged.at(-1).details.metrics;assert.equal(m.jev,'ok');assert(m.jevPiecesKept>=1);assert(m.jevRanked>8);
+  assert(judged.every(r=>r.details.state.pins.reduce((n,p)=>n+tokens(p.text),0)<=LIMITS.pinTokens+40),'the pin cap still holds');
+});
+test('Jev can promote older evidence the local selection would skip',async()=>{
+  const e=fixture(8);e.preparation.messagesToSummarize[3].content[0].text+='\nmigration checksum 9F3A recorded';
+  const local=await compact(e);assert(!local.compaction.summary.includes('9F3A'));
+  const judged=await compact(e,{key:'fake',fetchImpl:judgeBy('9F3A')});
+  assert(judged.compaction.summary.includes('migration checksum 9F3A recorded'));
+});
+test('a failed Jev ranking gives exactly the local checkpoint',async()=>{
+  const runs=async options=>(await chain(6,plainRounds,options)).map(r=>r.summary);
+  assert.deepEqual(await runs({key:'fake',fetchImpl:async()=>{throw Error('down')}}),await runs());
 });
