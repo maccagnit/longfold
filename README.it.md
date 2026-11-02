@@ -60,7 +60,7 @@ Un file malformato non impedisce l'avvio di Pi: si usano i default e `/jev-compa
 
 ### Impostazioni di compattazione di Pi
 
-La compattazione ordinaria mantiene soglia e confine di Pi: compatta oltre `contextWindow − compaction.reserveTokens` (default 16.384) e conserva gli ultimi `compaction.keepRecentTokens` (default 20.000). Con una finestra da 98.304 token compatta a circa 82k e riparte da circa 25–30k (prompt di sistema, tool, checkpoint e coda recente). Per finestre più piccole ridurre `keepRecentTokens` in `settings.json` (per esempio 8000 con 64k).
+La compattazione ordinaria mantiene soglia e confine di Pi: compatta oltre `contextWindow − compaction.reserveTokens` (default 16.384) e conserva gli ultimi `compaction.keepRecentTokens` (default 20.000). Con una finestra da 98.304 token compatta a circa 82k e riparte da circa 25–35k (prompt di sistema, tool, checkpoint e coda recente). Per finestre più piccole ridurre `keepRecentTokens` in `settings.json` (per esempio 8000 con 64k).
 
 ## Comandi e tool
 
@@ -79,10 +79,10 @@ La compattazione ordinaria mantiene soglia e confine di Pi: compatta oltre `cont
 ## Come funziona una compattazione
 
 1. L'hook `session_before_compact` di Pi fornisce i messaggi da sostituire e il confine. Il confine lo sceglie Pi, quindi le chiamate ai tool restano insieme ai loro risultati.
-2. Le richieste dell'utente vengono fissate testualmente e riportate nelle compattazioni successive (la più recente per ultima) finché in totale restano ≤ 2.400 token stimati. Oltre, vengono limitate (0.3.1): le richieste con righe marcate conservano prima quelle righe, così i fatti iniziali non vengono scalzati dalle richieste successive. Ogni richiesta conserva le righe complete che iniziano con NOTE, CORRECTION, IMPORTANT, must, never, do not, TODO e simili. Le richieste più recenti ricevono poi prime e ultime righe, o il testo completo, entro 2.400 token stimati. Ogni estratto riporta l'id dell'originale; le richieste che non entrano vengono contate e restano recuperabili con `jev_recall`.
-3. Si conservano fino a 8 estratti di evidenza (righe complete, ≤ 800 caratteri). Senza chiave li sceglie la logica locale: materiale recente, corrispondenze con la richiesta corrente, errori e decisioni.
-4. Con la chiave (0.4.0) Jev ordina un insieme più ampio: gli ultimi 48 candidati di evidenza e, quando le richieste vanno limitate, gli ultimi 48 blocchi delle richieste dell'utente. Valuta ciascuno come KEEP / SUMMARIZE / ARCHIVE / UNCERTAIN rispetto alla richiesta corrente, a lotti di 8, al massimo 4 alla volta. Si tengono gli 8 estratti che Jev valuta di più (ARCHIVE solo con probabilità ≥ 0,9); i blocchi di richieste che giudica KEEP/UNCERTAIN vengono protetti subito dopo le righe marcate. I limiti di dimensione non cambiano. Se un lotto fallisce si usa la selezione locale invariata. Vengono inviati solo la richiesta corrente abbreviata e gli estratti o blocchi, dopo una redazione di credenziali comuni (chiavi PEM, bearer/basic, assegnazioni `key/token/password/secret` anche in JSON, `sk-`/`ts_`, chiavi AWS, GitHub, Slack, Google, JWT, credenziali negli URL). Non è una garanzia DLP.
-5. Il checkpoint punta a 2.400 token stimati (byte UTF-8 / 3, circa il 25% sopra i token reali per il codice). Può crescere per conservare intero un riepilogo precedente, ma deve sempre liberare ≥ 512 token e ≥ 30% del tratto sostituito.
+2. Le richieste dell'utente vengono fissate testualmente e riportate nelle compattazioni successive (la più recente per ultima) finché in totale restano ≤ 6.000 token stimati. Oltre, vengono limitate (0.3.1): le richieste con righe marcate conservano prima quelle righe, così i fatti iniziali non vengono scalzati dalle richieste successive. Ogni richiesta conserva le righe complete che iniziano con NOTE, CORRECTION, IMPORTANT, must, never, do not, TODO e simili. Le richieste più recenti ricevono poi prime e ultime righe, o il testo completo, entro 6.000 token stimati. Ogni estratto riporta l'id dell'originale; le richieste che non entrano vengono contate e restano recuperabili con `jev_recall`.
+3. Fino a 8 estratti di evidenza (righe complete, ≤ 800 caratteri) vengono scelti localmente: materiale recente, corrispondenze con la richiesta corrente, errori e decisioni.
+4. Con la chiave, Jev classifica ogni estratto come KEEP / SUMMARIZE / ARCHIVE / UNCERTAIN. ARCHIVE si applica solo con probabilità ≥ 0,9. Vengono inviati solo la richiesta corrente abbreviata e gli estratti, dopo una redazione di credenziali comuni (chiavi PEM, bearer/basic, assegnazioni `key/token/password/secret` anche in JSON, `sk-`/`ts_`, chiavi AWS, GitHub, Slack, Google, JWT, credenziali negli URL). Non è una garanzia DLP.
+5. Il checkpoint punta a 2.400 token stimati (byte UTF-8 / 3, circa il 25% sopra i token reali per il codice). Può crescere per conservare intere le richieste dell'utente o un riepilogo precedente (al massimo circa 7,7k nel test di stress), ma deve sempre liberare ≥ 512 token e ≥ 30% del tratto sostituito.
 6. Se non si può costruire un checkpoint valido (per esempio troppo poco da recuperare) o l'estensione fallisce, nella stessa richiesta parte la compattazione nativa di Pi. Solo un'interruzione dell'utente annulla. Ogni passaggio al nativo viene salvato nella sessione come voce `pi-jev-compact-fallback` (non inviata al modello) con il motivo, perché in `pi -p` le notifiche non sono visibili.
 
 ### `/jev-compact init`
@@ -92,7 +92,7 @@ Recupero straordinario per una sessione già troppo grande. Due passaggi locali,
 ## Limiti noti
 
 - Un checkpoint estrattivo perde contesto attivo. Gli originali sono recuperabili, ma il modello deve richiederli.
-- Dettagli non marcati di vecchie richieste possono uscire dal checkpoint quando si raggiunge il limite di 2.400 token; restano recuperabili con `jev_recall`.
+- Dettagli non marcati di vecchie richieste possono uscire dal checkpoint quando si raggiunge il limite di 6.000 token; restano recuperabili con `jev_recall`.
 - La modalità `summary` non ha mai prodotto un riepilogo accettato da un Qwen locale entro 20 s. Conviene `fast`, salvo modelli veloci.
 - Eliminare il file di sessione elimina gli originali recuperabili. Nelle sessioni `--no-session` restano solo in memoria.
 - Verificato su macOS; Windows e Linux non sono verificati.

@@ -62,7 +62,7 @@ A malformed file never stops Pi from starting: defaults apply, and `/jev-compact
 
 ### Pi's own compaction settings
 
-Ordinary compaction keeps Pi's trigger and boundary: it compacts when context exceeds `contextWindow − compaction.reserveTokens` (default 16,384), and keeps the last `compaction.keepRecentTokens` (default 20,000). For a 98,304-token window that means compacting at about 82k and resuming at about 25–30k (system prompt, tools, checkpoint and recent tail). For smaller windows, lower `keepRecentTokens` in `settings.json`, for example to 8000 for a 64k window.
+Ordinary compaction keeps Pi's trigger and boundary: it compacts when context exceeds `contextWindow − compaction.reserveTokens` (default 16,384), and keeps the last `compaction.keepRecentTokens` (default 20,000). For a 98,304-token window that means compacting at about 82k and resuming at about 25–35k (system prompt, tools, checkpoint and recent tail). For smaller windows, lower `keepRecentTokens` in `settings.json`, for example to 8000 for a 64k window.
 
 ## Commands and tool
 
@@ -81,10 +81,10 @@ The model gets one tool, `jev_recall`. It takes `query` (case-insensitive substr
 ## How a compaction works
 
 1. Pi's `session_before_compact` hook supplies the messages to replace and the boundary. Pi chooses the boundary, so tool calls and their results stay together.
-2. User requests in the replaced span are pinned verbatim and carried across later compactions, newest last, while they total ≤ 2,400 estimated tokens. Beyond that they're bounded (0.3.1): requests with marker lines keep those lines first, so early facts aren't evicted by later chatter. Each request keeps its complete lines that start with NOTE, CORRECTION, IMPORTANT, must, never, do not, TODO and similar markers. The newest requests then get their first and last lines, or their full text, within 2,400 estimated tokens. Excerpts are labelled with the source entry id. Requests that don't fit are counted, and stay reachable through `jev_recall`.
-3. Up to 8 evidence excerpts (complete lines, ≤ 800 characters each) are kept. Without a key they're chosen locally: recent material, matches with the current request, errors and decisions.
-4. With a key (0.4.0), Jev ranks a larger pool instead. It sees the last 48 evidence candidates and, when requests are being bounded, the last 48 chunks of user requests. It rates each one KEEP / SUMMARIZE / ARCHIVE / UNCERTAIN against the current request, in batches of 8, at most 4 at a time. The 8 excerpts Jev values most are kept (ARCHIVE only at probability ≥ 0.9), and request chunks it rates KEEP/UNCERTAIN are protected right after the marker lines. The size caps don't change. If any batch fails, the local selection is used unchanged. Only the shortened current request and the excerpts or chunks are sent, after best-effort credential redaction (PEM keys, bearer/basic auth, `key/token/password/secret` assignments including JSON, `sk-`/`ts_`, AWS, GitHub, Slack, Google keys, JWTs, URL credentials). This is not a DLP guarantee.
-5. The checkpoint targets 2,400 estimated tokens (UTF-8 bytes / 3, about 25% above real tokens for code). It may grow to carry an earlier summary intact, but it must always free ≥ 512 tokens and ≥ 30% of the span it replaces.
+2. User requests in the replaced span are pinned verbatim and carried across later compactions, newest last, while they total ≤ 6,000 estimated tokens. Beyond that they're bounded (0.3.1): requests with marker lines keep those lines first, so early facts aren't evicted by later chatter. Each request keeps its complete lines that start with NOTE, CORRECTION, IMPORTANT, must, never, do not, TODO and similar markers. The newest requests then get their first and last lines, or their full text, within 6,000 estimated tokens. Excerpts are labelled with the source entry id. Requests that don't fit are counted, and stay reachable through `jev_recall`.
+3. Up to 8 evidence excerpts (complete lines, ≤ 800 characters each) are chosen locally: recent material, matches with the current request, errors and decisions.
+4. With a key, Jev classifies each excerpt as KEEP / SUMMARIZE / ARCHIVE / UNCERTAIN. ARCHIVE is applied only at probability ≥ 0.9. Only the shortened current request and the excerpts are sent, after best-effort credential redaction (PEM keys, bearer/basic auth, `key/token/password/secret` assignments including JSON, `sk-`/`ts_`, AWS, GitHub, Slack, Google keys, JWTs, URL credentials). This is not a DLP guarantee.
+5. The checkpoint targets 2,400 estimated tokens (UTF-8 bytes / 3, about 25% above real tokens for code). It may grow to carry the user requests or an earlier summary intact (about 7.7k at most in the stress test), but it must always free ≥ 512 tokens and ≥ 30% of the span it replaces.
 6. If no valid checkpoint can be built (for example too little to reclaim) or the extension fails, Pi's native compaction runs in the same request. Only a user abort cancels. Each fall-through is saved in the session as a `pi-jev-compact-fallback` custom entry (not sent to the model) with the reason, because notices aren't visible in `pi -p`.
 
 ### `/jev-compact init`
@@ -94,7 +94,7 @@ This is a one-off rescue for a session that is already too large. It makes two l
 ## Known limits
 
 - An extractive checkpoint loses active context. The originals can be recovered, but the model has to ask for them.
-- Unmarked details in old user requests can leave the checkpoint once the 2,400-token pin cap is reached; they stay recoverable through `jev_recall`.
+- Unmarked details in old user requests can leave the checkpoint once the 6,000-token pin cap is reached; they stay recoverable through `jev_recall`.
 - `summary` mode has never produced an accepted summary from a local Qwen within its 20 s limit. Keep `fast` unless your model is fast.
 - Deleting the session file deletes the recoverable originals. `--no-session` sessions keep them only in memory.
 - Verified on macOS. Windows and Linux are not verified.

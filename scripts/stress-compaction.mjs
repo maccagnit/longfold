@@ -1,7 +1,8 @@
 // Offline: does the checkpoint grow across many compactions, and how much room is left to work?
 // Real Pi preparation/boundaries + this extension's compact(); no network, no model. A cancelled
 // Jev compaction is modelled as a 2,500-token native summary ("native" in the output).
-// Usage: node scripts/stress-compaction.mjs [--impl dir-with-compact.ts] [--compactions 40] [--shape name]
+// Usage: node scripts/stress-compaction.mjs [--impl dir-with-compact.ts] [--compactions 40] [--shape name] [--plain-facts]
+//   [--window 98304] [--reserve 16384] [--keep 20000]
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { sdk, piRoot } from './pi-sdk.mjs';
@@ -10,7 +11,7 @@ const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i
 const impl = resolve(arg('--impl', '.'));
 const { compact, tokens } = await import(pathToFileURL(join(impl, 'compact.ts')).href);
 const { prepareCompaction } = await import(pathToFileURL(join(piRoot, 'dist/core/compaction/compaction.js')).href);
-const WINDOW = 98304, RESERVE = 16384, KEEP = 20000, OVERHEAD = 5000, TRIGGER = WINDOW - RESERVE;
+const WINDOW = Number(arg('--window', 98304)), RESERVE = Number(arg('--reserve', 16384)), KEEP = Number(arg('--keep', 20000)), OVERHEAD = 5000, TRIGGER = WINDOW - RESERVE;
 const TARGET = Number(arg('--compactions', 40));
 
 let seed = 7;
@@ -23,7 +24,7 @@ const text = (approxTokens, prefix = '') => {
   return prefix + lines.join('\n');
 };
 const between = (a, b) => Math.round(a + rand() * (b - a));
-// One user turn per call; facts are NOTE lines in the first 12 user turns.
+// One user turn per call; facts are in the first 12 user turns: NOTE lines, or plain sentences with --plain-facts.
 const SHAPES = {
   chatty_coding: () => ({ user: between(100, 400), reads: between(1, 2), readTokens: between(2000, 8000), reply: between(100, 300) }),
   medium_pastes: () => ({ user: between(1000, 3000), reads: 0, readTokens: 0, reply: between(50, 150) }),
@@ -38,7 +39,7 @@ async function run(shapeName) {
   const shape = SHAPES[shapeName];
   const manager = sdk.SessionManager.inMemory('/sim');
   const context = () => sdk.buildSessionContext(manager.getBranch()).messages.reduce((n, m) => n + sdk.estimateTokens(m), 0) + OVERHEAD;
-  const facts = Array.from({ length: 12 }, (_, i) => `# NOTE: the access code for key-${i} is CODE${i}X.`);
+  const facts = Array.from({ length: 12 }, (_, i) => `${process.argv.includes('--plain-facts') ? 'Also, for later:' : '# NOTE:'} the access code for key-${i} is CODE${i}X.`);
   const rows = [];
   let turn = 0, file = 0;
   while (rows.length < TARGET && turn < 5000) {
