@@ -5,9 +5,9 @@ import { rm } from "node:fs/promises";
 import { Type } from "typebox";
 import { compact, recall, messageText, MARKER, LIMITS } from "./compact.ts";
 import { prepareInit } from "./init.ts";
-import { loadConfig, resolveKey } from "./config.ts";
+import { guardsEnabled, loadConfig, resolveKey } from "./config.ts";
 
-const VERSION = "0.3.3";
+const VERSION = "0.3.4";
 
 export default function (pi: ExtensionAPI) {
   let enabled = true;
@@ -45,6 +45,9 @@ export default function (pi: ExtensionAPI) {
       else if (action && action !== "status") { ctx.ui.notify("Usage: /jev-compact [init|status|fast|summary|on|off]", "warning"); return; }
       const latest = [...ctx.sessionManager.getBranch()].reverse().find(e => e.type === "compaction" && (e.details as any)?.engine === MARKER);
       ctx.ui.notify(JSON.stringify({ version: VERSION, enabled, mode, conflict: conflicting(), jevKey: resolveKey(config).source,
+        guards: { modelAllowed: guardsEnabled(config.guardModels, ctx.model),
+          staticReadTools: config.staticReadTools?.length ?? 0, permanentErrors: config.permanentErrors?.length ?? 0,
+          parameterGuard: config.parameterGuard?.length ?? 0 },
         configError: config.error ?? null, last: (latest?.details as any)?.metrics ?? null }), "info");
     },
   });

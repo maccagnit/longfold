@@ -60,15 +60,21 @@ Un file malformato non impedisce l'avvio di Pi: si usano i default e `/jev-compa
 
 ### Protezioni facoltative per gli strumenti
 
-La protezione di base continua a fermare la quarta chiamata identica dopo tre errori uguali. La versione 0.3.3 aggiunge tre opzioni indipendenti in `pi-jev-compact.json`, tutte disattivate per impostazione predefinita. Sostituisci i nomi di esempio con quelli esatti degli strumenti e dei campi mostrati da Pi.
+La protezione di base continua a fermare la quarta chiamata identica dopo tre errori uguali. Le tre opzioni in `pi-jev-compact.json` sono disattivate per impostazione predefinita. L’esempio richiede **la versione 0.3.4 o successiva**. Sostituisci i nomi di esempio con quelli esatti mostrati da Pi.
 
 ```json
 {
-  "staticReadTools": ["read_snapshot"],
+  "guardModels": ["local/first", "remote/second"],
+  "staticReadTools": ["read_snapshot", "mcp", "jev_recall"],
   "permanentErrors": [
+    { "tool": "mcp", "mcpError": "tool_not_found", "maxFailures": 2 },
     { "tool": "preview_patch", "message": "Snapshot expired", "scope": ["snapshotId"], "maxFailures": 2 }
   ],
-  "parameterGuard": [{ "tool": "search_mail", "field": "subject" }]
+  "parameterGuard": [
+    { "tool": "mcp", "field": "tool" },
+    { "tool": "mcp", "mcpTool": "lookup", "field": "reference" },
+    { "tool": "search_mail", "field": "subject" }
+  ]
 }
 ```
 
@@ -76,7 +82,13 @@ La protezione di base continua a fermare la quarta chiamata identica dopo tre er
 - `permanentErrors` conta gli errori con lo stesso testo esatto, lo stesso strumento e gli stessi valori dei campi di primo livello indicati in `scope`, anche se cambiano altri parametri. Il limite va da 1 a 3 errori e il valore predefinito è 2. Un successo dello stesso strumento azzera il conteggio.
 - `parameterGuard` blocca un campo previsto su una sola riga se termina con `</parameter>` o `</parameter` su una riga separata. Il modello può correggersi una volta. Il secondo tentativo errato conclude il turno. La protezione lascia intatto il valore ricevuto.
 
-Le regole valgono per le chiamate di primo livello nel turno corrente. Dopo una modifica al file esegui `/reload`.
+`guardModels` seleziona le coppie esatte `provider/id-modello` per queste tre protezioni a ogni chiamata. Se la chiave manca, le regole configurate valgono per tutti i modelli. Una lista vuota le spegne. La protezione di base e `stripThinkingModels` restano indipendenti.
+
+Con **pi-mcp-adapter**, `mcp` gestisce operazioni diverse. Sono considerate statiche solo le richieste riuscite di tipo `describe` e `instructions`. Le esecuzioni, le ricerche e i controlli di stato possono ripetersi. Per `jev_recall` conta solo la lettura di un messaggio tramite ID. Prima di tornare alla 0.3.3 rimuovi `mcp` da `staticReadTools`, perché la vecchia versione tratta l’intero gateway come un singolo strumento.
+
+La regola `mcpError` riconosce i codici `tool_not_found`, `server_not_found` e `server_disabled` nei risultati strutturati dell’adattatore. Tiene conto dell’operazione, del nome richiesto e del server. Correggendo il nome o cambiando server si può riprovare. Con `mcpTool` puoi verificare un singolo campo di `args` dello strumento indicato, sia come oggetto sia come stringa JSON. I contenuti liberi e le chiamate annidate restano invariati.
+
+Le regole valgono nel turno corrente. Dopo una modifica al file esegui `/reload`. La sezione `guards` di `/jev-compact status` indica se il modello è incluso e quante regole sono configurate.
 
 ### Impostazioni di compattazione di Pi
 
@@ -115,7 +127,7 @@ Recupero straordinario per una sessione già troppo grande. Due passaggi locali,
 - Dettagli non marcati di vecchie richieste possono uscire dal checkpoint quando si raggiunge il limite di 6.000 token; restano recuperabili con `jev_recall`.
 - La modalità `summary` non ha mai prodotto un riepilogo accettato da un Qwen locale entro 20 s. Conviene `fast`, salvo modelli veloci.
 - Eliminare il file di sessione elimina gli originali recuperabili. Nelle sessioni `--no-session` restano solo in memoria.
-- I test offline della versione 0.3.3 sono stati eseguiti su macOS con Pi 1.12.0 e Windows con Pi 1.5.2. Linux resta da verificare.
+- I test offline della versione 0.3.4 sono stati eseguiti su macOS con Pi 1.12.0 e Windows con Pi 1.5.2. Linux resta da verificare.
 
 ## Sviluppo
 

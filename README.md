@@ -62,15 +62,21 @@ A malformed file never stops Pi from starting: defaults apply, and `/jev-compact
 
 ### Optional tool guards
 
-The usual guard still stops a fourth identical failed call. Version 0.3.3 adds three independent settings to `pi-jev-compact.json`. All default to empty lists. Replace the sample tool and field names with the exact names reported by Pi.
+The usual guard still stops a fourth identical failed call. The three optional guards in `pi-jev-compact.json` default to empty lists. The example below requires **0.3.4 or newer**. Replace the sample names with the exact names reported by Pi.
 
 ```json
 {
-  "staticReadTools": ["read_snapshot"],
+  "guardModels": ["local/first", "remote/second"],
+  "staticReadTools": ["read_snapshot", "mcp", "jev_recall"],
   "permanentErrors": [
+    { "tool": "mcp", "mcpError": "tool_not_found", "maxFailures": 2 },
     { "tool": "preview_patch", "message": "Snapshot expired", "scope": ["snapshotId"], "maxFailures": 2 }
   ],
-  "parameterGuard": [{ "tool": "search_mail", "field": "subject" }]
+  "parameterGuard": [
+    { "tool": "mcp", "field": "tool" },
+    { "tool": "mcp", "mcpTool": "lookup", "field": "reference" },
+    { "tool": "search_mail", "field": "subject" }
+  ]
 }
 ```
 
@@ -78,7 +84,13 @@ The usual guard still stops a fourth identical failed call. Version 0.3.3 adds t
 - `permanentErrors` counts exact error messages for the same tool and the same top-level scope values, even if other arguments change. The limit is 1–3 failures, with a default of 2. A success on that tool resets the count.
 - `parameterGuard` blocks a trailing `</parameter>` or `</parameter` on a separate line in a single-line field. The model can correct it once. A second invalid attempt stops the turn. The guard never edits input.
 
-These settings apply to top-level calls in the current user turn. Run `/reload` after changing the file.
+`guardModels` selects exact `provider/model-id` pairs for these three guards at each call. Omit it to use configured rules on all models. An empty list turns them off. The baseline failure guard and `stripThinkingModels` keep their own behavior.
+
+When using **pi-mcp-adapter**, `mcp` serves many operations. Only successful `describe` and `instructions` requests count as static. Calls, searches and polling can repeat. For `jev_recall`, only reading an entry by ID counts. Remove `mcp` from `staticReadTools` before downgrading to 0.3.3, which treats the whole gateway as a single tool.
+
+The `mcpError` rule accepts `tool_not_found`, `server_not_found` or `server_disabled` from the adapter's structured result. It tracks the operation, requested name and server. A corrected name or different server gets a fresh attempt. Use `mcpTool` to check a single field inside the selected tool's `args` object or JSON string. Free-form content and nested tool calls are left alone.
+
+The rules apply to the current user turn. Run `/reload` after editing the file. The `guards` section of `/jev-compact status` shows the model match and configured rule counts.
 
 ### Pi's own compaction settings
 
@@ -117,7 +129,7 @@ This is a one-off rescue for a session that is already too large. It makes two l
 - Unmarked details in old user requests can leave the checkpoint once the 6,000-token pin cap is reached; they stay recoverable through `jev_recall`.
 - `summary` mode has never produced an accepted summary from a local Qwen within its 20 s limit. Keep `fast` unless your model is fast.
 - Deleting the session file deletes the recoverable originals. `--no-session` sessions keep them only in memory.
-- The offline tests for 0.3.3 ran on macOS with Pi 1.12.0 and Windows with Pi 1.5.2. Linux remains unverified.
+- The offline tests for 0.3.4 ran on macOS with Pi 1.12.0 and Windows with Pi 1.5.2. Linux remains unverified.
 
 ## Development
 

@@ -1,4 +1,5 @@
 import { callKey } from "./loop.ts";
+import { mcpTarget } from "./mcp-scope.ts";
 
 function scopeKey(args, fields) {
   if (!args || typeof args !== "object" || Array.isArray(args)) return;
@@ -43,10 +44,25 @@ export function repeatedPermanentError(branch, event, rules = []) {
   }
   for (const rule of applicable) {
     if (outcomes.length < rule.maxFailures) continue;
-    const target = scopeKey(event.input, rule.scope);
-    if (target === undefined) continue;
     const last = outcomes.slice(-rule.maxFailures);
-    if (!last.every(r => r.error && r.text === rule.message && scopeKey(r.args, rule.scope) === target)) continue;
+    if (rule.mcpError) {
+      // The gateway can return a lookup failure in details even with isError=false.
+      // Only count the same operation, target and server. Changing args cannot fix
+      // a missing tool, but switching servers or asking for a schema can.
+      const target = mcpTarget(event.input);
+      if (event.toolName !== "mcp" || !target || target.mode === "instructions") continue;
+      if (!last.every(r => {
+        const source = mcpTarget(r.args);
+        const d = r.details;
+        return source && source.mode === target.mode && source.name === target.name && source.server === target.server &&
+          d?.mode === target.mode && d.error === rule.mcpError &&
+          (d.requestedTool === undefined || d.requestedTool === target.name) &&
+          (target.server === null || d.server === undefined || d.server === target.server);
+      })) continue;
+    } else {
+      const target = scopeKey(event.input, rule.scope);
+      if (target === undefined || !last.every(r => r.error && r.text === rule.message && scopeKey(r.args, rule.scope) === target)) continue;
+    }
     try {
       if (new Set(last.map(r => callKey("result", r.details ?? null))).size !== 1) continue;
     } catch {
