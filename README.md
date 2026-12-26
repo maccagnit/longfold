@@ -60,6 +60,26 @@ Path: `<Pi agent dir>/pi-jev-compact.json`, normally `~/.pi/agent/pi-jev-compact
 
 A malformed file never stops Pi from starting: defaults apply, and `/jev-compact status` reports `configError`.
 
+### Optional tool guards
+
+The usual guard still stops a fourth identical failed call. Version 0.3.3 adds three independent settings to `pi-jev-compact.json`. All default to empty lists. Replace the sample tool and field names with the exact names reported by Pi.
+
+```json
+{
+  "staticReadTools": ["read_snapshot"],
+  "permanentErrors": [
+    { "tool": "preview_patch", "message": "Snapshot expired", "scope": ["snapshotId"], "maxFailures": 2 }
+  ],
+  "parameterGuard": [{ "tool": "search_mail", "field": "subject" }]
+}
+```
+
+- `staticReadTools` stops a fourth identical read after three consecutive, matching successful results. Use it only for immutable data. Exclude status checks and live files.
+- `permanentErrors` counts exact error messages for the same tool and the same top-level scope values, even if other arguments change. The limit is 1–3 failures, with a default of 2. A success on that tool resets the count.
+- `parameterGuard` blocks a trailing `</parameter>` or `</parameter` on a separate line in a single-line field. The model can correct it once. A second invalid attempt stops the turn. The guard never edits input.
+
+These settings apply to top-level calls in the current user turn. Run `/reload` after changing the file.
+
 ### Pi's own compaction settings
 
 Ordinary compaction keeps Pi's trigger and boundary: it compacts when context exceeds `contextWindow − compaction.reserveTokens` (default 16,384), and keeps the last `compaction.keepRecentTokens` (default 20,000). For a 98,304-token window that means compacting at about 82k and resuming at about 25–35k (system prompt, tools, checkpoint and recent tail). For smaller windows, lower `keepRecentTokens` in `settings.json`, for example to 8000 for a 64k window.
@@ -97,7 +117,7 @@ This is a one-off rescue for a session that is already too large. It makes two l
 - Unmarked details in old user requests can leave the checkpoint once the 6,000-token pin cap is reached; they stay recoverable through `jev_recall`.
 - `summary` mode has never produced an accepted summary from a local Qwen within its 20 s limit. Keep `fast` unless your model is fast.
 - Deleting the session file deletes the recoverable originals. `--no-session` sessions keep them only in memory.
-- Verified on macOS. Windows and Linux are not verified.
+- The offline tests for 0.3.3 ran on macOS with Pi 1.12.0 and Windows with Pi 1.5.2. Linux remains unverified.
 
 ## Development
 

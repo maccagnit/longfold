@@ -19,10 +19,12 @@ export function withoutReplayedThinking(messages, model, patterns = []) {
 export function failureRun(branch) {
   const calls = new Map();
   let run;
-  for (const entry of branch) {
+  // An earlier turn cannot affect the current run. Compactions are not turn boundaries.
+  const start = branch.findLastIndex(e => e.type === "message" && e.message.role === "user") + 1;
+  for (let i = start; i < branch.length; i++) {
+    const entry = branch[i];
     if (entry.type !== "message") continue;
     const m = entry.message;
-    if (m.role === "user") { calls.clear(); run = undefined; }
     if (m.role === "assistant") for (const c of Array.isArray(m.content) ? m.content : [])
       if (c.type === "toolCall") calls.set(c.id, callKey(c.name, c.arguments));
     if (m.role !== "toolResult") continue;

@@ -18,8 +18,8 @@ function excerpts(text, max = 800) {
   return [...new Set([...lines.slice(0, 2), ...lines.filter(l => /error|fail|decision|next|todo|test|commit|path|constraint/i.test(l)).slice(-3), ...lines.slice(-2)])];
 }
 const digest = text => createHash("sha256").update(text).digest("hex").slice(0, 16);
-const MARKED = /^\W*(?:note|correction|important|remember|constraint|decision|requirement|must|never|do not|don't|todo|fixme|warning)\b/i;
-const SALIENT = /\b(?:note|correction|important|remember|constraint|decision|requirement|must|never|do not|don't|todo|fixme|warning)\b/i;
+const MARKED = /^\W*(?:note|correction|important|remember|constraint|decision|requirement|must|never|do not|don't|todo|fixme|warning|nota|correzione|importante|ricorda|vincol[oi]|decisione|requisit[oi]|mai|non (?:devi|usare|fare|cancellare|modificare|inviare)|da fare|attenzione|vietato)\b/i;
+const SALIENT = /\b(?:note|correction|important|remember|constraint|decision|requirement|must|never|do not|don't|todo|fixme|warning|nota|correzione|importante|ricorda|vincol[oi]|decisione|requisit[oi]|mai|non (?:devi|usare|fare|cancellare|modificare|inviare)|da fare|attenzione|vietato)\b/i;
 // Complete lines only, labelled as an excerpt; the full request stays reachable by its entry id.
 function excerptPin(pin, max, context) {
   // Long prose lines are split at sentence ends; anything still over 400 chars stays only in the original.
@@ -63,7 +63,7 @@ function checkpoint(pins, body, files = "") {
   return `Session checkpoint. Earlier raw messages remain in Pi's session. Use jev_recall to verify missing details; excerpts are incomplete evidence.\n\nUser requests (verbatim unless labelled as an excerpt; historical; later requests take precedence):\n${pins.map(p => p.text).join("\n\n---\n\n")}\n\n${body}${files}`;
 }
 function previousEntry(event) {
-  const latest = [...event.branchEntries].reverse().find(e => e.type === "compaction");
+  const latest = event.branchEntries.findLast(e => e.type === "compaction");
   // Match the actual prepared projection, not a stale/sibling compaction.
   if (latest && latest.summary === event.preparation.previousSummary && latest.details?.engine === MARKER) return latest;
 }
@@ -72,42 +72,68 @@ export function makePlan(event, activeGoal) {
   const messages = [...p.messagesToSummarize, ...p.turnPrefixMessages];
   const previous = previousEntry(event);
   const prior = previous?.details.state;
-  const pins = [...(prior?.pins ?? [])];
-  const sourceIds = new Map(event.branchEntries.filter(e => e.type === "message").map(e => [JSON.stringify(e.message), e.id]));
+  // Keep the original entry for each actual object, including repeated identical tool
+  // results. Projections may be clones: only index their timestamp/role buckets by value.
+  const ids = new Map();
+  for (const e of event.branchEntries) if (e.type === "message") ids.set(e.message, e.id);
+  const bucket = m => m.role + ":" + String(m.timestamp ?? "");
+  const missing = new Set();
+  for (const m of messages) if (!ids.has(m)) missing.add(bucket(m));
+  const byValue = new Map();
+  if (missing.size) {
+    for (const [m, id] of ids) if (missing.has(bucket(m))) byValue.set(JSON.stringify(m), id);
+  }
+  // Old pins may not have stored their digest. Keep the latest copy at the end.
+  const pinMap = new Map();
+  for (const pin of prior?.pins ?? []) pinMap.set(pin.hash ?? digest(pin.text), pin);
+  let removed = tokens(p.previousSummary ?? "");
   const candidates = [];
   for (const message of messages) {
     const text = messageText(message);
-    const ref = sourceIds.get(JSON.stringify(message)) ?? "projected-message";
+    removed += tokens(text);
+    const ref = ids.get(message) ?? byValue.get(JSON.stringify(message)) ?? "projected-message";
     if (message.role === "user" || message.role === "custom" || message.role === "branchSummary") {
       if (text) {
         const hash = digest(text);
-        const previous = pins.findIndex(p => (p.hash ?? digest(p.text)) === hash);
-        if (previous >= 0) pins.splice(previous, 1);
-        pins.push({ text, ref, hash });
+        pinMap.delete(hash);
+        pinMap.set(hash, { text, ref, hash });
       }
     } else {
       for (const textPart of excerpts(text)) candidates.push({ ref, role: message.role, text: textPart });
     }
   }
   // Retain previous evidence as candidates. Re-ranking does not expand the old checkpoint.
+  const pins = [...pinMap.values()];
   const oldEvidence = prior?.evidence ?? [];
   const unique = [...new Map([...oldEvidence, ...candidates].map(c => [renderQuote(c), c])).values()];
   const goal = activeGoal || pins.at(-1)?.text || "Continue the user's task";
-  const terms = new Set(goal.toLowerCase().match(/[\p{L}\p{N}_/.-]{4,}/gu) ?? []);
-  const score = c => [...terms].reduce((n, term) => n + Number(c.text.toLowerCase().includes(term)), 0) +
-    Number(/error|fail|decision|constraint|next step/i.test(c.text));
-  // Include recent evidence and older task-relevant results; deterministic and local.
-  const selected = unique.length <= 8 ? unique : [...new Set([
-    ...unique.slice(-3), ...[...unique].sort((a, b) => score(b) - score(a)).slice(0, 8),
-  ])].slice(0, 8).sort((a, b) => unique.indexOf(a) - unique.indexOf(b));
+  let selected = unique;
+  if (unique.length > 8) {
+    const terms = new Set(goal.toLowerCase().match(/[\p{L}\p{N}_/.-]{4,}/gu) ?? []);
+    const recent = unique.slice(-3);
+    // Preserve the stable ordering of ties. Score every candidate exactly once.
+    const ranked = unique.map(candidate => {
+      const lower = candidate.text.toLowerCase();
+      let score = Number(/error|fail|decision|constraint|next step/i.test(candidate.text));
+      for (const term of terms) if (lower.includes(term)) score++;
+      return { candidate, score };
+    });
+    ranked.sort((a, b) => b.score - a.score);
+    const keep = new Set(recent);
+    for (const { candidate } of ranked) {
+      keep.add(candidate);
+      if (keep.size === 8) break;
+    }
+    selected = unique.filter(c => keep.has(c));
+  }
   const priorBrief = prior?.brief ?? p.previousSummary ?? "";
-  const removed = messages.reduce((n, m) => n + tokens(messageText(m)), 0) + tokens(p.previousSummary ?? "");
   // Pi carries file lists forward only from its own compactions: merge ours here. The details keep
   // the full cumulative lists; the checkpoint shows at most filesShown each, this span's first.
   const modifiedNow = [...new Set([...(p.fileOps?.written ?? []), ...(p.fileOps?.edited ?? [])])].sort();
   const modifiedFiles = [...new Set([...modifiedNow, ...(previous?.details.modifiedFiles ?? [])])].sort();
-  const readNow = [...(p.fileOps?.read ?? [])].filter(f => !modifiedFiles.includes(f)).sort();
-  const readFiles = [...new Set([...readNow, ...(previous?.details.readFiles ?? [])])].filter(f => !modifiedFiles.includes(f)).sort();
+  const modified = new Set(modifiedFiles);
+  const readNow = [...(p.fileOps?.read ?? [])].filter(f => !modified.has(f)).sort();
+  const readFiles = [...new Set([...readNow, ...(previous?.details.readFiles ?? [])])].filter(f => !modified.has(f)).sort();
   const shown = (now, all) => {
     const list = [...new Set([...now, ...all])];
     return list.slice(0, LIMITS.filesShown).join("\n") + (list.length > LIMITS.filesShown ? `\n(+${list.length - LIMITS.filesShown} more, listed in the compaction entry)` : "");
@@ -207,20 +233,36 @@ export function recall(branch, { query, id, offset = 0 }) {
   }
   if (!query?.trim()) throw new Error("Provide query or id");
   // Earlier recall calls and results contain the query itself: never return them as evidence.
-  const searchable = branch.filter(e => e.type === "message" && !(e.message.role === "toolResult" && e.message.toolName === "jev_recall"))
-    .map(e => ({ e, text: messageText(Array.isArray(e.message.content)
-      ? { ...e.message, content: e.message.content.filter(c => !(c.type === "toolCall" && c.name === "jev_recall")) } : e.message) }));
-  const find = needles => searchable.flatMap(({ e, text }) => {
-    const lower = text.toLowerCase();
-    if (!needles.every(n => lower.includes(n))) return [];
-    // Show the context of the rarest term: common words like "code" anchor nowhere useful.
-    const rarest = needles.reduce((a, b) => lower.split(b).length < lower.split(a).length ? b : a);
+  const phrase = query.trim().toLowerCase();
+  // Read each event once, retain only the requested page, and count all matches.
+  const page = { matches: [], total: 0 };
+  const loose = { matches: [], total: 0 };
+  const add = (result, e, text, lower, needles) => {
+    const index = result.total++;
+    if (index < offset || index >= offset + 6) return;
+    let rarest = needles[0], count = Infinity;
+    if (needles.length > 1) {
+      for (const word of needles) {
+        let n = 0, pos = 0;
+        while (n < count && (pos = lower.indexOf(word, pos)) >= 0) { n++; pos += word.length; }
+        if (n < count) { rarest = word; count = n; }
+      }
+    }
     const at = lower.indexOf(rarest);
-    return [{ id: e.id, role: e.message.role, excerpt: text.slice(Math.max(0, at - 80), at + 300) }];
-  });
+    result.matches.push({ id: e.id, role: e.message.role, excerpt: text.slice(Math.max(0, at - 80), at + 300) });
+  };
   const terms = [...new Set(query.toLowerCase().split(/\s+/).filter(t => t.length >= 2))];
-  let match = "phrase", matches = find([query.trim().toLowerCase()]);
-  // Models often ask for several words at once: fall back to messages containing every term.
-  if (!matches.length && terms.length > 1) { match = "all_terms"; matches = find(terms); }
-  return { matches: matches.slice(offset, offset + 6), nextOffset: offset + 6 < matches.length ? offset + 6 : null, total: matches.length, match };
+  for (const e of branch) {
+    if (e.type !== "message") continue;
+    const m = e.message;
+    if (m.role === "toolResult" && m.toolName === "jev_recall") continue;
+    const text = messageText(Array.isArray(m.content) && m.content.some(c => c.type === "toolCall" && c.name === "jev_recall")
+      ? { ...m, content: m.content.filter(c => !(c.type === "toolCall" && c.name === "jev_recall")) } : m);
+    const lower = text.toLowerCase();
+    if (lower.includes(phrase)) add(page, e, text, lower, [phrase]);
+    else if (!page.total && terms.length > 1 && terms.every(t => lower.includes(t))) add(loose, e, text, lower, terms);
+  }
+  const exact = page.total > 0 || terms.length < 2;
+  const { matches, total } = exact ? page : loose;
+  return { matches, nextOffset: offset + 6 < total ? offset + 6 : null, total, match: exact ? "phrase" : "all_terms" };
 }

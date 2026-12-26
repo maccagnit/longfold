@@ -58,6 +58,26 @@ Percorso: `<cartella agent di Pi>/pi-jev-compact.json`, di norma `~/.pi/agent/pi
 
 Un file malformato non impedisce l'avvio di Pi: si usano i default e `/jev-compact status` riporta `configError`.
 
+### Protezioni facoltative per gli strumenti
+
+La protezione di base continua a fermare la quarta chiamata identica dopo tre errori uguali. La versione 0.3.3 aggiunge tre opzioni indipendenti in `pi-jev-compact.json`, tutte disattivate per impostazione predefinita. Sostituisci i nomi di esempio con quelli esatti degli strumenti e dei campi mostrati da Pi.
+
+```json
+{
+  "staticReadTools": ["read_snapshot"],
+  "permanentErrors": [
+    { "tool": "preview_patch", "message": "Snapshot expired", "scope": ["snapshotId"], "maxFailures": 2 }
+  ],
+  "parameterGuard": [{ "tool": "search_mail", "field": "subject" }]
+}
+```
+
+- `staticReadTools` ferma la quarta lettura identica dopo tre risultati positivi consecutivi e uguali. Usala solo per dati immutabili. Escludi i controlli di stato e i file che possono cambiare.
+- `permanentErrors` conta gli errori con lo stesso testo esatto, lo stesso strumento e gli stessi valori dei campi di primo livello indicati in `scope`, anche se cambiano altri parametri. Il limite va da 1 a 3 errori e il valore predefinito è 2. Un successo dello stesso strumento azzera il conteggio.
+- `parameterGuard` blocca un campo previsto su una sola riga se termina con `</parameter>` o `</parameter` su una riga separata. Il modello può correggersi una volta. Il secondo tentativo errato conclude il turno. La protezione lascia intatto il valore ricevuto.
+
+Le regole valgono per le chiamate di primo livello nel turno corrente. Dopo una modifica al file esegui `/reload`.
+
 ### Impostazioni di compattazione di Pi
 
 La compattazione ordinaria mantiene soglia e confine di Pi: compatta oltre `contextWindow − compaction.reserveTokens` (default 16.384) e conserva gli ultimi `compaction.keepRecentTokens` (default 20.000). Con una finestra da 98.304 token compatta a circa 82k e riparte da circa 25–35k (prompt di sistema, tool, checkpoint e coda recente). Per finestre più piccole ridurre `keepRecentTokens` in `settings.json` (per esempio 8000 con 64k).
@@ -95,7 +115,7 @@ Recupero straordinario per una sessione già troppo grande. Due passaggi locali,
 - Dettagli non marcati di vecchie richieste possono uscire dal checkpoint quando si raggiunge il limite di 6.000 token; restano recuperabili con `jev_recall`.
 - La modalità `summary` non ha mai prodotto un riepilogo accettato da un Qwen locale entro 20 s. Conviene `fast`, salvo modelli veloci.
 - Eliminare il file di sessione elimina gli originali recuperabili. Nelle sessioni `--no-session` restano solo in memoria.
-- Verificato su macOS; Windows e Linux non sono verificati.
+- I test offline della versione 0.3.3 sono stati eseguiti su macOS con Pi 1.12.0 e Windows con Pi 1.5.2. Linux resta da verificare.
 
 ## Sviluppo
 

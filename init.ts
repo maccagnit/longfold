@@ -8,11 +8,21 @@ import { messageText, tokens, MARKER, LIMITS } from "./compact.ts";
 export function bootstrapCheckpoint(projection) {
   const sources = projection.entries.flatMap(e => e.messages.filter(m => m.role !== "system")
     .map(m => ({ ref: e.sourceEntry.id, role: m.role, text: m.summary ?? messageText(m) }))).filter(s => s.text);
-  const goal = [...sources].reverse().find(s => s.role === "user");
+  const goal = sources.findLast(s => s.role === "user");
   const terms = new Set((goal?.text ?? "").toLowerCase().match(/[\p{L}\p{N}_/.-]{5,}/gu)?.slice(-60) ?? []);
-  const score = c => Number(c.ref === goal?.ref) * 8 + Number(c.role === "user") * 2 +
-    Number(/must|never|do not|constraint|decision|next|pending|error|fail|vincol|non |deve|prossim|errore/i.test(c.text)) * 4 +
-    Math.min(3, [...terms].filter(t => c.text.toLowerCase().includes(t)).length);
+  // The same fragment can be compared many times in both ranking passes.
+  // Cache its score only for this invocation. The cap allows an early exit.
+  const scores = new WeakMap();
+  function score(c) {
+    if (scores.has(c)) return scores.get(c);
+    const lower = c.text.toLowerCase();
+    let matches = 0;
+    for (const term of terms) if (lower.includes(term) && ++matches === 3) break;
+    const value = Number(c.ref === goal?.ref) * 8 + Number(c.role === "user") * 2 +
+      Number(/must|never|do not|constraint|decision|next|pending|error|fail|vincol|non |deve|prossim|errore/i.test(c.text)) * 4 + matches;
+    scores.set(c, value);
+    return value;
+  }
   const rank = items => [...items].sort((a, b) => score(b) - score(a) || b.order - a.order);
   const partials = [];
   let block = [], blockChars = 0, order = 0, blocks = 0;
@@ -50,6 +60,26 @@ export function bootstrapCheckpoint(projection) {
       checkpointEstimate: tokens(summary), checkpointTarget: LIMITS.checkpointTokens, blocks, passes: 2 } } };
 }
 
+// Pi's fallback assumes roughly four characters per token. These Qwen tokenizers
+// encode ASCII digits individually. Correct just that component of the estimate
+// for init, so numeric logs are not mistaken for fixed system/tool overhead.
+export function initEstimator(estimateTokens, model) {
+  if (!/(?:^|[^a-z0-9])qwen(?:3[._-]8|4)(?![0-9])/i.test([model?.id, model?.name].join(" "))) return estimateTokens;
+  // Leave providers that already account for digits alone.
+  if (estimateTokens({ role: "user", content: "0123456789012345", timestamp: 0 }) !== 4) return estimateTokens;
+  return message => {
+    const count = estimateTokens(message);
+    if (message.role === "system") return count;
+    const text = message.summary ?? messageText(message);
+    let digits = 0;
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      if (c >= 48 && c <= 57) digits++;
+    }
+    return count + Math.floor(3 * digits / 4);
+  };
+}
+
 // A local bootstrap, independent of Pi's ordinary compaction trigger/settings.
 // The active session is read-only. Only a validated fork is ever opened by Pi.
 export async function prepareInit(ctx, { SessionManager, estimateTokens, prepareCompaction }, fixedContext) {
@@ -63,7 +93,8 @@ export async function prepareInit(ctx, { SessionManager, estimateTokens, prepare
   const original = structuredClone(ctx.sessionManager.getBranch());
   const header = ctx.sessionManager.getHeader();
   const projection = ctx.sessionManager.buildSessionProjection();
-  const size = manager => manager.buildSessionProjection().messages.filter(m => m.role !== "system").reduce((n, m) => n + estimateTokens(m), 0);
+  const estimateVisible = initEstimator(estimateTokens, ctx.model);
+  const size = manager => manager.buildSessionProjection().messages.filter(m => m.role !== "system").reduce((n, m) => n + estimateVisible(m), 0);
   const visibleBefore = size(ctx.sessionManager);
   // Include system/tools, and any larger overhead observable in provider usage.
   const overhead = Math.max(0, (usage?.tokens ?? 0) - visibleBefore,
@@ -71,7 +102,7 @@ export async function prepareInit(ctx, { SessionManager, estimateTokens, prepare
     estimateTokens({ role: "user", content: fixedContext, timestamp: 0 }));
   const before = visibleBefore + overhead;
   const target = Math.floor(contextWindow * 0.45);
-  const previous = [...original].reverse().find(e => e.type === "compaction");
+  const previous = original.findLast(e => e.type === "compaction");
   if (before <= target && tokens(previous?.summary ?? "") <= LIMITS.checkpointTokens) return { status: "already_ok", before, target };
   const checkpoint = bootstrapCheckpoint(projection);
   const recent = Math.min(8000, Math.floor(contextWindow / 8));
