@@ -1,5 +1,6 @@
 import { dirname } from "node:path";
 import { rm } from "node:fs/promises";
+import { INIT_HINT } from "./languages/index.ts";
 import { messageText, tokens, MARKER, LIMITS } from "./compact.ts";
 
 // Map/reduce with exact, labelled fragments: no generated claims, no API calls.
@@ -19,7 +20,7 @@ export function bootstrapCheckpoint(projection) {
     let matches = 0;
     for (const term of terms) if (lower.includes(term) && ++matches === 3) break;
     const value = Number(c.ref === goal?.ref) * 8 + Number(c.role === "user") * 2 +
-      Number(/must|never|do not|constraint|decision|next|pending|error|fail|vincol|non |deve|prossim|errore/i.test(c.text)) * 4 + matches;
+      Number(INIT_HINT.test(c.text)) * 4 + matches;
     scores.set(c, value);
     return value;
   }

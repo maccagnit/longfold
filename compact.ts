@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { MARKED, SALIENT, EXCERPT_HINT, CANDIDATE_HINT } from "./languages/index.ts";
 import { select } from "./jev.ts";
 
 export const LIMITS = Object.freeze({ checkpointTokens: 2400, pinTokens: 6000, filesShown: 40, pinTokensEach: 600, pinTokensMin: 150, inputTokens: 6000, outputTokens: 1000, minSavedTokens: 512, summaryTimeoutMs: 20000 });
@@ -15,11 +16,9 @@ function excerpts(text, max = 800) {
   if (text.length <= max) return text ? [text] : [];
   // Complete lines only: never present a cut identifier/code line as exact evidence.
   const lines = text.split("\n").filter(l => l.trim() && l.length <= max);
-  return [...new Set([...lines.slice(0, 2), ...lines.filter(l => /error|fail|decision|next|todo|test|commit|path|constraint/i.test(l)).slice(-3), ...lines.slice(-2)])];
+  return [...new Set([...lines.slice(0, 2), ...lines.filter(l => EXCERPT_HINT.test(l)).slice(-3), ...lines.slice(-2)])];
 }
 const digest = text => createHash("sha256").update(text).digest("hex").slice(0, 16);
-const MARKED = /^\W*(?:note|correction|important|remember|constraint|decision|requirement|must|never|do not|don't|todo|fixme|warning|nota|correzione|importante|ricorda|vincol[oi]|decisione|requisit[oi]|mai|non (?:devi|usare|fare|cancellare|modificare|inviare)|da fare|attenzione|vietato)\b/i;
-const SALIENT = /\b(?:note|correction|important|remember|constraint|decision|requirement|must|never|do not|don't|todo|fixme|warning|nota|correzione|importante|ricorda|vincol[oi]|decisione|requisit[oi]|mai|non (?:devi|usare|fare|cancellare|modificare|inviare)|da fare|attenzione|vietato)\b/i;
 // Complete lines only, labelled as an excerpt; the full request stays reachable by its entry id.
 function excerptPin(pin, max, context) {
   // Long prose lines are split at sentence ends; anything still over 400 chars stays only in the original.
@@ -114,7 +113,7 @@ export function makePlan(event, activeGoal) {
     // Preserve the stable ordering of ties. Score every candidate exactly once.
     const ranked = unique.map(candidate => {
       const lower = candidate.text.toLowerCase();
-      let score = Number(/error|fail|decision|constraint|next step/i.test(candidate.text));
+      let score = Number(CANDIDATE_HINT.test(candidate.text));
       for (const term of terms) if (lower.includes(term)) score++;
       return { candidate, score };
     });

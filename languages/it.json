@@ -1,0 +1,8 @@
+{
+  "pin": [
+    "nota", "correzione", "importante", "ricorda", "vincolo", "vincoli", "decisione",
+    "requisito", "requisiti", "mai", "non devi", "non usare", "non fare", "non cancellare",
+    "non modificare", "non inviare", "da fare", "attenzione", "vietato"
+  ],
+  "init": ["vincol", "non ", "deve", "prossim", "errore"]
+}

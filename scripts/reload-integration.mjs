@@ -1,6 +1,6 @@
 // Regression: exercise hot reload in ONE Node process, including legacy ESM.
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { sdk } from './pi-sdk.mjs';
@@ -10,6 +10,7 @@ const key = process.env.TYPESAFE_API_KEY;
 delete process.env.TYPESAFE_API_KEY;
 try {
   const extensionDir = join(dir, 'extension'); await mkdir(extensionDir);
+  await cp(resolve('languages'), join(extensionDir, 'languages'), { recursive: true });
   const sources = Object.fromEntries(await Promise.all(['index', 'init', 'compact', 'jev', 'config'].map(async name =>
     [name, await readFile(resolve(`${name}.ts`), 'utf8')])));
   const staleError = 'Init cannot reach the 45% target safely (fallback_exceeds_budget). Current session unchanged.';

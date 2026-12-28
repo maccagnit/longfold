@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import italian from "./fixtures/it.json" with { type: "json" };
 import { compact, makePlan, recall, boundPins } from "../compact.ts";
 import { bootstrapCheckpoint, initEstimator } from "../init.ts";
 import { failureRun, repeatedFailure } from "../loop.ts";
@@ -61,8 +62,8 @@ test("last identical user request wins and retained order is stable",()=>{
   assert.deepEqual(makePlan(e).pins.map(p=>[p.text,p.ref]),[["B","e1"],["A","e2"]]);
 });
 test("large Italian requests retain a constraint or correction in the middle",()=>{
-  for (const s of ["Vincolo: non modificare ordine 71.","Correzione: ultimo codice AC-770.","Non inviare il messaggio."]) {
-    const text="prima riga\n".repeat(1500)+s+"\n"+"altre righe\n".repeat(1500);
+  for (const s of italian.constraints) {
+    const text=(italian.before + "\n").repeat(1500) + s + "\n" + (italian.after + "\n").repeat(1500);
     const pins=boundPins([{ref:"e3",text}]);
     assert.ok(pins.some(p=>p.excerpt&&p.text.includes(s)));
   }

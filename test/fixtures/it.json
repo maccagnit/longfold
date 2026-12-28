@@ -1,0 +1,9 @@
+{
+  "before": "prima riga",
+  "after": "altre righe",
+  "constraints": [
+    "Vincolo: non modificare ordine 71.",
+    "Correzione: ultimo codice AC-770.",
+    "Non inviare il messaggio."
+  ]
+}

@@ -133,6 +133,17 @@ This is a one-off rescue for a session that is already too large. It makes two l
 
 ## Development
 
+### Language support
+
+Compaction uses all dictionaries in [languages/](languages/) together, so one conversation can mix languages. To add a language, create a JSON file, register it in [languages/index.ts](languages/index.ts) and add examples under [test/fixtures/](test/fixtures/). Keep code, comments and test descriptions in English.
+
+- `pin` lists phrases that flag important user instructions. Matching uses the existing JavaScript word boundaries.
+- `init`, `excerpt` and `candidate` provide substring hints for initial recovery, excerpt selection and ranking. Omit unused lists.
+
+Entries are case-insensitive literal strings. Spaces inside a string are significant. The extension compiles these rules once when the module loads.
+
+### Tests
+
 ```sh
 npm test                                   # unit tests, no network
 PI_PACKAGE_DIR="$(npm root -g)/@earendil-works/pi-coding-agent" npm run test:integration
