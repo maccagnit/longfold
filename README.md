@@ -108,16 +108,26 @@ Ordinary compaction keeps Pi's trigger and boundary: it compacts when context ex
 /loop-recover          continue from before a repeated-failure loop, in a preserved copy
 ```
 
-The model gets one tool, `jev_recall`. It takes `query` (case-insensitive substring, 6 matches per page) or `id` (the raw entry, in 4,000-character pages), plus `offset` for paging. It works on the current branch, also after reopening a session.
+The model gets one tool, `jev_recall`. It takes `query` (case-insensitive search, 6 matches per page) or `id` (the raw entry, in 4,000-character pages). Pass `nextOffset` as `offset` to continue. It works on the current branch, also after reopening a session.
+
+Search follows branch order, oldest first. An exact phrase can also bring back user messages containing every query word on one line of up to 300 characters. For example, searching for “dispatch queue” can find “the queue for dispatch” even when an older message uses the exact phrase. Mixed results have `match: "mixed"` and label each hit `phrase` or `all_terms`. With no phrase hits, the broader all-terms search still covers other roles. Multi-word matching needs at least two distinct terms of two or more characters.
+
+If mixed results span multiple pages, the first page includes `firstPhraseId` and `lastRelatedId`. These link to the earliest exact phrase and the latest additional user match. Neither identifies a verified decision. Check the message, its role and later changes.
 
 ## How a compaction works
 
 1. Pi's `session_before_compact` hook supplies the messages to replace and the boundary. Pi chooses the boundary, so tool calls and their results stay together.
-2. User requests in the replaced span are pinned verbatim and carried across later compactions, newest last, while they total ≤ 6,000 estimated tokens. Beyond that they're bounded (0.3.1): requests with marker lines keep those lines first, so early facts aren't evicted by later chatter. Each request keeps its complete lines that start with NOTE, CORRECTION, IMPORTANT, must, never, do not, TODO and similar markers. The newest requests then get their first and last lines, or their full text, within 6,000 estimated tokens. Excerpts are labelled with the source entry id. Requests that don't fit are counted, and stay reachable through `jev_recall`.
+2. User requests are carried forward verbatim, newest last, while they total ≤ 6,000 estimated tokens. Above that limit, marked lines such as NOTE, CORRECTION, must and never get priority, newest first. Up to 600 tokens of the remaining space can go to short follow-ups on the same topics. Recent requests then get their first and last lines or their full text. Excerpts carry the source entry ID. Omitted requests remain available through `jev_recall`. This step runs locally with or without a Jev key.
 3. Up to 8 evidence excerpts (complete lines, ≤ 800 characters each) are chosen locally: recent material, matches with the current request, errors and decisions.
 4. With a key, Jev classifies each excerpt as KEEP / SUMMARIZE / ARCHIVE / UNCERTAIN. ARCHIVE is applied only at probability ≥ 0.9. Only the shortened current request and the excerpts are sent, after best-effort credential redaction (PEM keys, bearer/basic auth, `key/token/password/secret` assignments including JSON, `sk-`/`ts_`, AWS, GitHub, Slack, Google keys, JWTs, URL credentials). This is not a DLP guarantee.
 5. The checkpoint targets 2,400 estimated tokens (UTF-8 bytes / 3, about 25% above real tokens for code). It may grow to carry the user requests or an earlier summary intact (about 7.7k at most in the stress test), but it must always free ≥ 512 tokens and ≥ 30% of the span it replaces.
 6. If no valid checkpoint can be built (for example too little to reclaim) or the extension fails, Pi's native compaction runs in the same request. Only a user abort cancels. Each fall-through is saved in the session as a `pi-jev-compact-fallback` custom entry (not sent to the model) with the reason, because notices aren't visible in `pi -p`.
+
+### How follow-ups are selected
+
+When a user request of up to 150 estimated tokens risks being dropped, the compactor checks its lines against earlier marked lines. It looks for a pair of neighboring content words in either order and allows at most one content word from the marked line to be missing. It skips lines containing a question mark. Up to two follow-ups per pair can earn priority so a routine check need not displace a change. The original and the follow-ups stay in chronological order.
+
+This is a wording heuristic. It can miss paraphrases or match a related instruction with a different meaning. It never declares an older instruction obsolete. A full budget of marked lines can still crowd out a change. Marking an important change explicitly helps.
 
 ### `/jev-compact init`
 
@@ -138,6 +148,7 @@ This is a one-off rescue for a session that is already too large. It makes two l
 Compaction uses all dictionaries in [languages/](languages/) together, so one conversation can mix languages. To add a language, create a JSON file, register it in [languages/index.ts](languages/index.ts) and add examples under [test/fixtures/](test/fixtures/). Keep code, comments and test descriptions in English.
 
 - `pin` lists phrases that flag important user instructions. Matching uses the existing JavaScript word boundaries.
+- `topicSkip` lists common lowercase words to ignore when matching follow-ups. Topic matching also skips words shorter than three characters and standalone ASCII numbers.
 - `init`, `excerpt` and `candidate` provide substring hints for initial recovery, excerpt selection and ranking. Omit unused lists.
 
 Entries are case-insensitive literal strings. Spaces inside a string are significant. The extension compiles these rules once when the module loads.

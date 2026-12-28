@@ -1,6 +1,11 @@
 {
   "before": "prima riga",
   "after": "altre righe",
+  "revision": {
+    "initial": "Decisione: il registro fatture usa Torino.",
+    "update": "Da aprile le fatture del registro passano a Genova.",
+    "query": "registro fatture"
+  },
   "constraints": [
     "Vincolo: non modificare ordine 71.",
     "Correzione: ultimo codice AC-770.",

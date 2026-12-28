@@ -106,16 +106,26 @@ La compattazione ordinaria mantiene soglia e confine di Pi: compatta oltre `cont
 /loop-recover          riprende da prima di un ciclo di errori ripetuti, in una copia conservata
 ```
 
-`jev_recall` accetta `query` (sottostringa, maiuscole indifferenti, 6 risultati per pagina) oppure `id` (l'elemento originale in pagine da 4.000 caratteri), con `offset` per paginare. Lavora sul ramo corrente, anche dopo la riapertura della sessione.
+`jev_recall` accetta `query` (ricerca senza distinzione tra maiuscole e minuscole, 6 risultati per pagina) oppure `id` (l'elemento originale in pagine da 4.000 caratteri). Per continuare passa `nextOffset` come `offset`. Lavora sul ramo corrente, anche dopo la riapertura della sessione.
+
+I risultati seguono l'ordine del ramo, dal più vecchio al più recente. Una frase esatta può apparire insieme a messaggi dell'utente che contengono tutte le parole su una riga di massimo 300 caratteri. Ad esempio, “registro fatture” trova anche “fatture del registro”. Nei risultati misti (`match: "mixed"`) ogni voce indica `phrase` o `all_terms`. In assenza della frase esatta la ricerca per termini resta estesa anche agli altri ruoli. Servono almeno due termini distinti di almeno due caratteri.
+
+Se i risultati misti occupano più pagine, la prima include `firstPhraseId` e `lastRelatedId`. Permettono di leggere direttamente la prima occorrenza esatta e l'ultimo messaggio dell’utente trovato per termini. Prima di affidarti a una decisione passata, controlla il contenuto, il ruolo e i risultati successivi.
 
 ## Come funziona una compattazione
 
 1. L'hook `session_before_compact` di Pi fornisce i messaggi da sostituire e il confine. Il confine lo sceglie Pi, quindi le chiamate ai tool restano insieme ai loro risultati.
-2. Le richieste dell'utente vengono fissate testualmente e riportate nelle compattazioni successive (la più recente per ultima) finché in totale restano ≤ 6.000 token stimati. Oltre, vengono limitate (0.3.1): le richieste con righe marcate conservano prima quelle righe, così i fatti iniziali non vengono scalzati dalle richieste successive. Ogni richiesta conserva le righe complete che iniziano con NOTE, CORRECTION, IMPORTANT, must, never, do not, TODO e simili. Le richieste più recenti ricevono poi prime e ultime righe, o il testo completo, entro 6.000 token stimati. Ogni estratto riporta l'id dell'originale; le richieste che non entrano vengono contate e restano recuperabili con `jev_recall`.
+2. Le richieste dell'utente restano testuali, dalla più vecchia alla più recente, fino a 6.000 token stimati. Oltre questo limite hanno priorità le righe marcate, come NOTA, CORREZIONE e VINCOLO, a partire dalle più recenti. Fino a 600 token dello spazio residuo possono andare a brevi aggiornamenti sugli stessi argomenti. Le richieste più recenti ricevono quindi le prime e ultime righe o il testo completo. Ogni estratto riporta l'ID dell'originale. Le richieste omesse restano recuperabili con `jev_recall`. Questo passaggio è locale anche con la chiave Jev.
 3. Fino a 8 estratti di evidenza (righe complete, ≤ 800 caratteri) vengono scelti localmente: materiale recente, corrispondenze con la richiesta corrente, errori e decisioni.
 4. Con la chiave, Jev classifica ogni estratto come KEEP / SUMMARIZE / ARCHIVE / UNCERTAIN. ARCHIVE si applica solo con probabilità ≥ 0,9. Vengono inviati solo la richiesta corrente abbreviata e gli estratti, dopo una redazione di credenziali comuni (chiavi PEM, bearer/basic, assegnazioni `key/token/password/secret` anche in JSON, `sk-`/`ts_`, chiavi AWS, GitHub, Slack, Google, JWT, credenziali negli URL). Non è una garanzia DLP.
 5. Il checkpoint punta a 2.400 token stimati (byte UTF-8 / 3, circa il 25% sopra i token reali per il codice). Può crescere per conservare intere le richieste dell'utente o un riepilogo precedente (al massimo circa 7,7k nel test di stress), ma deve sempre liberare ≥ 512 token e ≥ 30% del tratto sostituito.
 6. Se non si può costruire un checkpoint valido (per esempio troppo poco da recuperare) o l'estensione fallisce, nella stessa richiesta parte la compattazione nativa di Pi. Solo un'interruzione dell'utente annulla. Ogni passaggio al nativo viene salvato nella sessione come voce `pi-jev-compact-fallback` (non inviata al modello) con il motivo, perché in `pi -p` le notifiche non sono visibili.
+
+### Come vengono scelti gli aggiornamenti
+
+Per le richieste fino a 150 token stimati che rischiano di uscire dal checkpoint, il compattatore cerca due parole significative vicine, anche in ordine inverso, già presenti in una riga marcata. Può mancare al massimo una parola significativa della riga precedente. Le righe con un punto interrogativo vengono ignorate. Fino a due richieste successive per coppia di parole possono ricevere priorità. L'ordine cronologico resta invariato.
+
+La somiglianza del testo è un indizio. Può sfuggire una parafrasi o essere selezionata un'istruzione simile con un significato diverso. La regola non dichiara superata una decisione. Se le righe marcate occupano tutto lo spazio, una modifica può ancora uscire dal checkpoint. Per gli aggiornamenti importanti conviene usare un marcatore esplicito.
 
 ### `/jev-compact init`
 

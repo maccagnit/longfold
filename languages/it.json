@@ -4,5 +4,9 @@
     "requisito", "requisiti", "mai", "non devi", "non usare", "non fare", "non cancellare",
     "non modificare", "non inviare", "da fare", "attenzione", "vietato"
   ],
+  "topicSkip": [
+    "che", "con", "dal", "dalla", "dei", "del", "della", "delle", "gli", "nel", "nella",
+    "per", "sul", "sulla", "una", "uno", "deve", "non", "ora", "solo", "usa", "usare"
+  ],
   "init": ["vincol", "non ", "deve", "prossim", "errore"]
 }

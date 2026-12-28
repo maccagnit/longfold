@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { MARKED, SALIENT, EXCERPT_HINT, CANDIDATE_HINT } from "./languages/index.ts";
+import { MARKED, SALIENT, TOPIC_SKIP, EXCERPT_HINT, CANDIDATE_HINT } from "./languages/index.ts";
 import { select } from "./jev.ts";
 
 export const LIMITS = Object.freeze({ checkpointTokens: 2400, pinTokens: 6000, filesShown: 40, pinTokensEach: 600, pinTokensMin: 150, inputTokens: 6000, outputTokens: 1000, minSavedTokens: 512, summaryTimeoutMs: 20000 });
@@ -32,30 +32,74 @@ function excerptPin(pin, max, context) {
   const kept = new Set();
   let used = tokens(header);
   for (const l of ranked) if (!kept.has(l) && used + tokens(l.text) + 1 <= max) { kept.add(l); used += tokens(l.text) + 1; }
-  return { text: [header, ...[...kept].sort((a, b) => a.i - b.i).map(l => l.text)].join("\n"), ref: pin.ref, hash: pin.hash, size, excerpt: true };
+  return { ...pin, text: [header, ...[...kept].sort((a, b) => a.i - b.i).map(l => l.text)].join("\n"), size, excerpt: true };
 }
-// Used when verbatim requests exceed pinTokens. Requests with marked lines (NOTE, CORRECTION,
-// must, never...) keep those lines first, newest first; the remaining room gives the newest
-// requests context or full text. Anything else is only counted: it stays reachable by jev_recall.
+// Keep scoped identifiers intact. An unordered pair allows "billing queue" and "queue for billing".
+const words = text => text.match(/[\p{L}\p{N}_]+(?:[./-][\p{L}\p{N}_]+)*/gu) ?? [];
+function topicPairs(line, visit) {
+  const terms = new Set(words(line.toLowerCase()).filter(w => w.length >= 3 && !TOPIC_SKIP.has(w) && !/^\d+$/.test(w)));
+  let prev;
+  for (const word of terms) {
+    if (prev) visit(prev < word ? prev + " " + word : word + " " + prev, terms);
+    prev = word;
+  }
+}
+
+// A lexical match can earn space alongside a marked instruction, never replace it.
+function keepFollowUps(sources, sizes, out, room) {
+  const topics = new Map();
+  // The newest marked occurrence starts a fresh history for the pair.
+  for (const [i, p] of out) {
+    if (p.role && p.role !== "user") continue;
+    for (const line of p.text.split("\n")) if (MARKED.test(line)) {
+      topicPairs(line.replace(MARKED, ""), (key, terms) => {
+        if (!topics.has(key)) topics.set(key, { index: i, terms, recent: new Set() });
+      });
+    }
+  }
+  let budget = Math.min(room, LIMITS.pinTokensEach), spare = room - budget;
+  for (let i = sources.length - 1; i >= 0 && budget > 0 && topics.size; i--) {
+    // No need to match recent requests that already fit with this allowance reserved.
+    spare -= Math.min(sizes[i], LIMITS.pinTokensEach);
+    const p = sources[i];
+    if (spare >= 0 || out.has(i) || sizes[i] > budget || sizes[i] > LIMITS.pinTokensMin ||
+        p.excerpt || (p.role && p.role !== "user")) continue;
+    for (const line of p.text.split("\n")) if (!line.includes("?")) {
+      topicPairs(line, (key, terms) => {
+        const prior = topics.get(key);
+        // Allow one changed value. Keep two references in case the latest is just a status check.
+        if (!prior || prior.index >= i || prior.recent.size >= 2 ||
+            [...prior.terms].filter(w => !terms.has(w)).length > 1) return;
+        prior.recent.add(i);
+        if (!out.has(i)) { out.set(i, p); budget -= sizes[i]; room -= sizes[i]; }
+      });
+    }
+  }
+  return room;
+}
+
 export function boundPins(pins) {
   const sources = pins.filter(p => !p.omitted);
-  const fit = (p, max, context) => tokens(p.text) <= max ? p : excerptPin(p, max, context);
-  const marked = p => p.text.split("\n").some(l => MARKED.test(l));
+  const sizes = sources.map(p => tokens(p.text));
+  const fit = (i, max, context) => sizes[i] <= max ? sources[i] : excerptPin(sources[i], max, context);
   const out = new Map();
   let room = LIMITS.pinTokens;
-  const newestFirst = [...sources.keys()].reverse();
-  for (const i of newestFirst) {
-    if (!marked(sources[i])) continue;
-    const p = fit(sources[i], LIMITS.pinTokensMin, false);
-    if (tokens(p.text) <= room) { out.set(i, p); room -= tokens(p.text); }
+  // Protect marked requests first, newest first. Spend any unused allowance on recent context.
+  for (let i = sources.length - 1; i >= 0; i--) {
+    if (!sources[i].text.split("\n").some(l => MARKED.test(l))) continue;
+    const p = fit(i, LIMITS.pinTokensMin, false);
+    const size = tokens(p.text);
+    if (size <= room) { out.set(i, p); room -= size; }
   }
-  for (const i of newestFirst) {
-    const better = fit(sources[i], LIMITS.pinTokensEach, true), extra = tokens(better.text) - (out.has(i) ? tokens(out.get(i).text) : 0);
+  if (out.size && room) room = keepFollowUps(sources, sizes, out, room);
+  for (let i = sources.length - 1; i >= 0 && room > 0; i--) {
+    const better = fit(i, LIMITS.pinTokensEach, true);
+    const extra = tokens(better.text) - (out.has(i) ? tokens(out.get(i).text) : 0);
     if (extra > 0 && extra <= room) { out.set(i, better); room -= extra; }
   }
   const omitted = pins.reduce((n, p) => n + (p.omitted ?? 0), 0) + sources.length - out.size;
   const kept = [...out.keys()].sort((a, b) => a - b).map(i => out.get(i));
-  return omitted ? [{ text: `[${omitted} older user request(s) omitted from this checkpoint; search them with jev_recall]`, omitted }, ...kept] : kept;
+  return omitted ? [{ text: `[${omitted} older user request(s) omitted. Use jev_recall to check for later corrections.]`, omitted }, ...kept] : kept;
 }
 function renderQuote(c) { return `[${c.ref}; ${c.role}]\n${c.text}`; }
 function checkpoint(pins, body, files = "") {
@@ -95,7 +139,7 @@ export function makePlan(event, activeGoal) {
       if (text) {
         const hash = digest(text);
         pinMap.delete(hash);
-        pinMap.set(hash, { text, ref, hash });
+        pinMap.set(hash, message.role === "user" ? { text, ref, hash } : { text, ref, hash, role: message.role });
       }
     } else {
       for (const textPart of excerpts(text)) candidates.push({ ref, role: message.role, text: textPart });
@@ -222,6 +266,23 @@ export async function compact(event, { summarize, key, fetchImpl, activeGoal, no
   } };
 }
 
+// A reworded user instruction must fit in the returned excerpt. Match whole terms
+// on a single line and measure the offset in the original text, before case folding.
+function relatedLine(text, terms) {
+  let start = 0;
+  for (const line of text.split("\n")) {
+    if (line.length <= 300) {
+      const lower = line.toLowerCase();
+      if (terms.every(t => lower.includes(t))) {
+        const parts = new Set(words(lower));
+        if (terms.every(t => parts.has(t))) return start;
+      }
+    }
+    start += line.length + 1;
+  }
+  return -1;
+}
+
 export function recall(branch, { query, id, offset = 0 }) {
   if (!Number.isSafeInteger(offset) || offset < 0) throw new Error("Invalid offset");
   if (id) {
@@ -236,21 +297,24 @@ export function recall(branch, { query, id, offset = 0 }) {
   // Read each event once, retain only the requested page, and count all matches.
   const page = { matches: [], total: 0 };
   const loose = { matches: [], total: 0 };
-  const add = (result, e, text, lower, needles) => {
+  let phrases = 0, firstPhraseId, lastRelatedId;
+  const add = (result, e, text, lower, needles, lineStart = -1) => {
     const index = result.total++;
     if (index < offset || index >= offset + 6) return;
     let rarest = needles[0], count = Infinity;
-    if (needles.length > 1) {
+    if (needles.length > 1 && lineStart < 0) {
       for (const word of needles) {
         let n = 0, pos = 0;
         while (n < count && (pos = lower.indexOf(word, pos)) >= 0) { n++; pos += word.length; }
         if (n < count) { rarest = word; count = n; }
       }
     }
-    const at = lower.indexOf(rarest);
-    result.matches.push({ id: e.id, role: e.message.role, excerpt: text.slice(Math.max(0, at - 80), at + 300) });
+    const at = lineStart < 0 ? lower.indexOf(rarest) : lineStart;
+    const hit = { id: e.id, role: e.message.role, excerpt: text.slice(Math.max(0, at - 80), at + 300) };
+    result.matches.push(lineStart < 0 ? hit : { ...hit, match: "all_terms" });
   };
-  const terms = [...new Set(query.toLowerCase().split(/\s+/).filter(t => t.length >= 2))];
+  const all = [...new Set(phrase.split(/\s+/))];
+  const terms = all.filter(t => t.length >= 2);
   for (const e of branch) {
     if (e.type !== "message") continue;
     const m = e.message;
@@ -258,10 +322,28 @@ export function recall(branch, { query, id, offset = 0 }) {
     const text = messageText(Array.isArray(m.content) && m.content.some(c => c.type === "toolCall" && c.name === "jev_recall")
       ? { ...m, content: m.content.filter(c => !(c.type === "toolCall" && c.name === "jev_recall")) } : m);
     const lower = text.toLowerCase();
-    if (lower.includes(phrase)) add(page, e, text, lower, [phrase]);
-    else if (!page.total && terms.length > 1 && terms.every(t => lower.includes(t))) add(loose, e, text, lower, terms);
+    if (lower.includes(phrase)) {
+      firstPhraseId ??= e.id;
+      phrases++;
+      add(page, e, text, lower, [phrase]);
+      continue;
+    }
+    if (terms.length < 2 || (phrases && m.role !== "user") || !terms.every(t => lower.includes(t))) continue;
+    if (!phrases) add(loose, e, text, lower, terms);
+    // Keep this page in branch order even if the only phrase hit is a later question.
+    if (m.role === "user") {
+      const start = relatedLine(text, all);
+      if (start >= 0) {
+        lastRelatedId = e.id;
+        add(page, e, text, lower, terms, start);
+      }
+    }
   }
-  const exact = page.total > 0 || terms.length < 2;
-  const { matches, total } = exact ? page : loose;
-  return { matches, nextOffset: offset + 6 < total ? offset + 6 : null, total, match: exact ? "phrase" : "all_terms" };
+  const fallback = !phrases && terms.length > 1;
+  const { matches, total } = fallback ? loose : page;
+  const match = fallback ? "all_terms" : total > phrases ? "mixed" : "phrase";
+  if (match === "mixed") for (const hit of matches) hit.match ??= "phrase";
+  // Both kinds remain directly addressable even when one fills the first page.
+  const links = match === "mixed" && !offset && total > 6 ? { firstPhraseId, lastRelatedId } : {};
+  return { matches, nextOffset: offset + 6 < total ? offset + 6 : null, total, match, ...links };
 }

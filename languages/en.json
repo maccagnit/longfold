@@ -3,6 +3,11 @@
     "note", "correction", "important", "remember", "constraint", "decision",
     "requirement", "must", "never", "do not", "don't", "todo", "fixme", "warning"
   ],
+  "topicSkip": [
+    "and", "are", "for", "from", "into", "our", "the", "that", "this", "was", "with",
+    "goes", "has", "have", "keep", "must", "new", "now", "only", "please", "should",
+    "use", "uses", "will"
+  ],
   "init": ["must", "never", "do not", "constraint", "decision", "next", "pending", "error", "fail"],
   "excerpt": ["error", "fail", "decision", "next", "todo", "test", "commit", "path", "constraint"],
   "candidate": ["error", "fail", "decision", "constraint", "next step"]
