@@ -12,7 +12,7 @@ const source = process.argv[2];
 if (!source) throw Error('Usage: node scripts/replay-init.mjs /path/to/session.jsonl');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const originalHash = hash(await readFile(source));
-const dir = await mkdtemp(join(tmpdir(), 'jev-init-replay-'));
+const dir = await mkdtemp(join(tmpdir(), 'longfold-init-replay-'));
 const { prepareCompaction } = await import(pathToFileURL(join(piRoot, 'dist/core/compaction/compaction.js')));
 try {
   const path = join(dir, 'session.jsonl'); await copyFile(source, path);

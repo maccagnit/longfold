@@ -1,4 +1,4 @@
-# Long-session benchmark
+# Longfold session benchmarks
 
 For a deterministic, fully local study of up to 40 consecutive compactions, see [Memory retention](memory/README.md). It requires Node only and uses synthetic histories without Pi, a model or network access.
 
@@ -13,13 +13,13 @@ The benchmark model gets no built-in tools and no MCP (`--no-builtin-tools --no-
 ```sh
 cd /some/output/dir   # results/ and pi-sessions/ are created here
 M=provider/model-id
-R=/path/to/pi-jev-compact
+R=/path/to/longfold
 COMMON="--no-skills --no-context-files --no-prompt-templates"
 # Pi native compaction only (loop guard kept for parity)
 python3 -I $R/bench/lctest.py session --pi --pi-model $M --name native --run-id native-1 \
   --pi-args "--no-extensions -e $R/loop-guard.ts $COMMON"
-# Jev compactor; set TYPESAFE_API_KEY or typesafeApiKeyFile for API mode, unset for local mode
-python3 -I $R/bench/lctest.py session --pi --pi-model $M --name jev --run-id jev-1 \
+# Longfold for Pi. Leave both the environment key and key file unset for local mode.
+python3 -I $R/bench/lctest.py session --pi --pi-model $M --name longfold --run-id longfold-1 \
   --pi-args "--no-extensions -e $R/index.ts -e $R/loop-guard.ts $COMMON"
 ```
 
@@ -32,7 +32,7 @@ Raw modes need `--base` and `--model` (or `LCTEST_BASE`/`LCTEST_MODEL`). They us
 `codesession.py` checks memory of the model's *own* work. It clones a real repository into a temporary folder and runs exploration, user rules, edits (one is designed to fail) and more reading through `pi -p` with file tools only, no `bash`. Then it deletes the clone and asks three JSON quiz turns: own edits, explored facts, user rules plus a summary. The task text and answer key target Progetto-AI-Trading (`dev`); adapt `EXPLORE`/`EDITS`/`EXPLORED_KEY` for another repository. Pi is run with `--no-approve`, so a repository's own `.mcp.json`/`.claude` can't trigger an interactive trust prompt.
 
 ```sh
-python3 -I $R/bench/codesession.py --repo /path/to/repo --name code_jev --run-id code-jev-1 --pi-model $M \
+python3 -I $R/bench/codesession.py --repo /path/to/repo --name code_longfold --run-id code-longfold-1 --pi-model $M \
   --workdir /tmp/clones --pi-args "--no-extensions -e '$R/index.ts' -e '$R/loop-guard.ts' $COMMON"
 ```
 

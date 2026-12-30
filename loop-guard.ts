@@ -6,7 +6,7 @@ import { repeatedPermanentError } from "./permanent-error.ts";
 import { repeatedStaticRead } from "./static-read.ts";
 import { guardsEnabled, loadConfig } from "./config.ts";
 
-// Independent entrypoint: remains enabled when the Jev compactor is disabled.
+// Independent entrypoint: remains enabled when the Longfold compactor is disabled.
 export default function (pi: ExtensionAPI) {
   // Thinking is dropped from replayed history only for models listed in stripThinkingModels.
   const { stripThinkingModels, guardModels, staticReadTools, permanentErrors, parameterGuard } = loadConfig(getAgentDir());

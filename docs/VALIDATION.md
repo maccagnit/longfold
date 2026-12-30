@@ -1,5 +1,7 @@
 # Verifica — 29 settembre 2026
 
+> Documento storico di [Longfold](../README.it.md), allora chiamato Pi Jev Compact. Comandi, percorsi e risultati conservano i nomi originali.
+
 Stato: prototipo locale implementato e verificato; successivamente registrato nei pacchetti globali di Pi su richiesta dell'utente.
 
 ## Evidenza

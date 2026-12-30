@@ -4,6 +4,7 @@ import { select } from "./jev.ts";
 import { mcpTarget } from "./mcp-scope.ts";
 
 export const LIMITS = Object.freeze({ checkpointTokens: 2400, taskHeadroomTokens: 600, pinTokens: 6000, filesShown: 40, pinTokensEach: 600, pinTokensMin: 150, inputTokens: 6000, outputTokens: 1000, minSavedTokens: 512, summaryTimeoutMs: 20000 });
+// Keep the persisted format readable across the Longfold rename in both directions.
 export const MARKER = "pi-jev-compact/v1";
 const MAX_TASKS = 8;
 // Deliberately conservative and deterministic; telemetry labels these as estimates.

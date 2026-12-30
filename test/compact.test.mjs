@@ -217,7 +217,7 @@ test('unmarked facts in short requests stay in the checkpoint across a long sess
   assert.equal(runs.at(-1).details.metrics.pins,'verbatim');
   for(let n=0;n<12;n++)assert(runs.at(-1).summary.includes(fact(n)),`lost key-${n}`);
 });
-test('file lists accumulate across Jev compactions and the checkpoint shows a bounded list',async()=>{
+test('file lists accumulate across Longfold compactions and the checkpoint shows a bounded list',async()=>{
   const runs=await chain(60,round=>[{role:'user',content:`Go on ${round}.`},{role:'toolResult',content:[{type:'text',text:routine(400)}]}]);
   const d=runs.at(-1).details;
   assert.equal(d.readFiles.length,60);assert.equal(d.modifiedFiles.length,30);assert(d.modifiedFiles.includes('/repo/edit-0.py'));
@@ -229,11 +229,16 @@ test('config: missing file gives defaults, a broken file is reported, globs matc
   const { join } = await import('node:path');
   const { tmpdir } = await import('node:os');
   const { loadConfig, resolveKey, modelMatches, CONFIG_FILE } = await import('../config.ts');
-  const dir=await mkdtemp(join(tmpdir(),'jev-config-'));
+  const dir=await mkdtemp(join(tmpdir(),'longfold-config-'));
   try {
     assert.deepEqual(loadConfig(dir).stripThinkingModels,[]);
     assert.equal(loadConfig(dir).typesafeApiKeyFile,join((await import('node:os')).homedir(),'.config/jev/typesafe.key'));
-    await writeFile(join(dir,CONFIG_FILE),'{broken');assert.match(loadConfig(dir).error,/pi-jev-compact\.json/);
+    await writeFile(join(dir,'pi-jev-compact.json'),JSON.stringify({stripThinkingModels:['legacy/*']}));
+    assert.deepEqual(loadConfig(dir).stripThinkingModels,['legacy/*']);
+    assert.equal(CONFIG_FILE,'longfold.json');
+    await writeFile(join(dir,CONFIG_FILE),'{broken');
+    assert.match(loadConfig(dir).error,/longfold\.json/);
+    assert.deepEqual(loadConfig(dir).stripThinkingModels,[]);
     await writeFile(join(dir,'key'),'  ts_file_key_value\n');
     await writeFile(join(dir,CONFIG_FILE),JSON.stringify({stripThinkingModels:['home-qwen*/orcarouter-*'],typesafeApiKeyFile:join(dir,'key')}));
     const config=loadConfig(dir);

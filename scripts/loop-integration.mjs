@@ -10,7 +10,7 @@ let session;
 try {
   // The thinking filter is opt-in per model through the package config file.
   process.env.PI_CODING_AGENT_DIR = dir;
-  await writeFile(join(dir, 'pi-jev-compact.json'), JSON.stringify({ stripThinkingModels: ['home-qwen*/orcarouter-*'] }));
+  await writeFile(join(dir, 'longfold.json'), JSON.stringify({ stripThinkingModels: ['home-qwen*/orcarouter-*'] }));
   const runtime = await sdk.ModelRuntime.create({ authPath: join(dir, 'auth.json'), modelsPath: null,
     modelsStorePath: join(dir, 'models.json'), refreshOnCreate: false });
   const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,

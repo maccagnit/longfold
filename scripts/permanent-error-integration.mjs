@@ -13,7 +13,7 @@ for (const mode of ["disabled", "once", "twice", "transient", "other", "success"
     process.env.PI_CODING_AGENT_DIR = dir;
     const message = "Permanent error. Resource not available.";
     const settings = { permanentErrors: [{tool: "fixture_preview", scope: ["revision"], message, maxFailures: mode === "once" ? 1 : 2}] };
-    if (mode !== "disabled") await writeFile(join(dir, "pi-jev-compact.json"), JSON.stringify(settings));
+    if (mode !== "disabled") await writeFile(join(dir, "longfold.json"), JSON.stringify(settings));
     const runtime = await sdk.ModelRuntime.create({ authPath: join(dir, "auth.json"), modelsPath: null,
       modelsStorePath: join(dir, "models.json"), refreshOnCreate: false });
     const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,

@@ -7,7 +7,7 @@ import { sdk, ai, piRoot } from './pi-sdk.mjs';
 import { recall, MARKER } from '../compact.ts';
 
 const { SessionManager, SettingsManager, DefaultResourceLoader, ModelRuntime, createAgentSession, estimateTokens } = sdk;
-const dir = await mkdtemp(join(tmpdir(), 'pi-jev-test-'));
+const dir = await mkdtemp(join(tmpdir(), 'longfold-test-'));
 const originalKey = process.env.TYPESAFE_API_KEY;
 delete process.env.TYPESAFE_API_KEY;
 let session;
@@ -67,6 +67,8 @@ try {
   }
   checkPairs();
   appendBatch(12,'Also preserve INVOICE_991.');
+  // The legacy alias must control the same compactor as /longfold.
+  await session.prompt('/longfold off');
   await session.prompt('/jev-compact summary');
   const second=await session.compact();assert.equal(calls,1);
   assert(second.summary.includes('ACCOUNT_0017'));assert(second.summary.includes('INVOICE_991'));checkPairs();

@@ -105,7 +105,7 @@ test("home expansion keeps relative and absolute paths and uses platform separat
     const entries=[["~",homedir()],["~/a/b",join(homedir(),"a","b")],["~name/sub","~name/sub"],["a/b","a/b"],[dir,dir]];
     if(process.platform==="win32")entries.push(["~\\a\\b",join(homedir(),"a","b")]);
     for(const [input,expected] of entries){
-      await writeFile(join(dir,"pi-jev-compact.json"),JSON.stringify({typesafeApiKeyFile:input}));
+      await writeFile(join(dir,"longfold.json"),JSON.stringify({typesafeApiKeyFile:input}));
       assert.equal(loadConfig(dir).typesafeApiKeyFile,expected);
     }
   }finally{await rm(dir,{recursive:true,force:true})}

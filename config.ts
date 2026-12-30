@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-// Optional per-machine settings in <Pi agent dir>/pi-jev-compact.json. A missing file means defaults.
-export const CONFIG_FILE = "pi-jev-compact.json";
+// Longfold takes precedence over the original per-machine settings file.
+export const CONFIG_FILE = "longfold.json";
 const expand = path => {
   if (path === "~") return homedir();
   if (path.startsWith("~/") || (process.platform === "win32" && path.startsWith("~\\"))) {
@@ -64,10 +64,13 @@ export function readParameterRules(value: unknown): { tool: string; field: strin
 
 export function loadConfig(agentDir) {
   let raw;
-  try { raw = JSON.parse(readFileSync(join(agentDir, CONFIG_FILE), "utf8")); }
-  catch (error) {
-    // A broken file must not disable Pi: report it and keep defaults.
-    return error?.code === "ENOENT" ? { ...DEFAULTS } : { ...DEFAULTS, error: `${CONFIG_FILE}: ${error.message}` };
+  for (const file of [CONFIG_FILE, "pi-jev-compact.json"]) {
+    try {
+      raw = JSON.parse(readFileSync(join(agentDir, file), "utf8"));
+      break;
+    } catch (error) {
+      if (error?.code !== "ENOENT") return { ...DEFAULTS, error: `${file}: ${error.message}` };
+    }
   }
   return {
     ...(raw && Object.hasOwn(raw, "guardModels") ? {

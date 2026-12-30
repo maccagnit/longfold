@@ -10,7 +10,7 @@ import { recall, MARKER } from '../compact.ts';
 
 const { prepareCompaction } = await import(pathToFileURL(join(piRoot, 'dist/core/compaction/compaction.js')));
 const dependencies = { ...sdk, prepareCompaction };
-const dir = await mkdtemp(join(tmpdir(), 'pi-jev-init-'));
+const dir = await mkdtemp(join(tmpdir(), 'longfold-init-'));
 const oldKey = process.env.TYPESAFE_API_KEY;
 delete process.env.TYPESAFE_API_KEY;
 let host;
@@ -83,12 +83,12 @@ try {
   // A veto must leave the original selected and remove the unused fork.
   cancelSwitch = true;
   const filesBefore = (await readdir(dir)).sort();
-  await host.session.prompt('/jev-compact init');
+  await host.session.prompt('/longfold init');
   assert.equal(host.session.sessionFile, path);
   assert.deepEqual((await readdir(dir)).sort(), filesBefore);
   assert(notifications.at(-1).text.includes('cancelled'), JSON.stringify(notifications));
   cancelSwitch = false;
-  await host.session.prompt('/jev-compact init');
+  await host.session.prompt('/longfold init');
   const initialized = host.session.sessionManager;
   assert.notEqual(initialized.getSessionFile(), path, JSON.stringify(notifications));
   assert.equal(initialized.getHeader().parentSession, path);
@@ -111,7 +111,7 @@ try {
   assert(recall(sdk.SessionManager.open(initialized.getSessionFile()).getBranch(), { id: found.matches[0].id }).text.includes('RAW_SENTINEL_0'));
   const initPath = initialized.getSessionFile();
   const initRaw = await readFile(initPath, 'utf8');
-  await host.session.prompt('/jev-compact init');
+  await host.session.prompt('/longfold init');
   assert.equal(host.session.sessionFile, initPath);
   assert.equal(await readFile(initPath, 'utf8'), initRaw);
   assert(notifications.at(-1).text.includes('already below target'));
@@ -154,9 +154,9 @@ try {
   assert(overheadResult.after < overheadResult.before);
   assert.equal(overheadResult.compaction.details.metrics.init.targetReached, false);
   await assert.rejects(prepareInit({ ...ctx, hasPendingMessages: () => true }, dependencies, ''), /queued messages/);
-  await host.session.prompt('/jev-compact off');
-  await host.session.prompt('/jev-compact init');
-  assert(notifications.at(-1).text.includes('Enable Jev compact'));
+  await host.session.prompt('/longfold off');
+  await host.session.prompt('/longfold init');
+  assert(notifications.at(-1).text.includes('Enable Longfold'));
   console.log(JSON.stringify({ initCommandLoaded: true, realRuntimeSwitch: true, immediatePostCompact: true,
     rawEntriesPreserved: originals.length, sourceUnchanged: true, projectionEditsRespected: true, toolPairsValid: true,
     recallAfterReopen: true, repeatInitNoop: true, standardCompactAfterInit: true, settingsUnchanged: true,
