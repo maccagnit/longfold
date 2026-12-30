@@ -1,8 +1,13 @@
-# Longfold
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/longfold-dark.svg">
+    <img alt="Longfold" src="./assets/longfold.svg" width="370">
+  </picture>
+</h1>
 
-**Fold the context. Keep the thread.**
-
-Local context compaction for AI agents. [Italiano](README.it.md)
+<p align="center"><strong>Fold the context. Keep the thread.</strong></p>
+<p align="center">Local context compaction for AI agents.</p>
+<p align="center"><a href="README.it.md">Italiano</a></p>
 
 **Longfold for [Pi](https://github.com/earendil-works/pi)** keeps long coding sessions moving. In the default fast mode, it builds a compact checkpoint from the original messages without asking an LLM to write a summary. The full history stays in Pi’s session file. The agent can search it or recover a specific entry by ID.
 
