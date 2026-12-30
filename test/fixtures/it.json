@@ -1,6 +1,15 @@
 {
   "before": "prima riga",
   "after": "altre righe",
+  "task": {
+    "pending": "Il report mensile è in attesa.",
+    "blocked": "Errore: report mensile bloccato per un conflitto.",
+    "done": "Il report mensile è completato.",
+    "reopen": "Riapri il report mensile per una verifica.",
+    "request": "Puoi riaprire il report mensile?",
+    "negative": "Il report mensile non è completato.",
+    "question": "Il report mensile è completato?"
+  },
   "revision": {
     "initial": "Decisione: il registro fatture usa Torino.",
     "update": "Da aprile le fatture del registro passano a Genova.",

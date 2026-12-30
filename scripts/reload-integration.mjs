@@ -11,6 +11,7 @@ delete process.env.TYPESAFE_API_KEY;
 try {
   const extensionDir = join(dir, 'extension'); await mkdir(extensionDir);
   await cp(resolve('languages'), join(extensionDir, 'languages'), { recursive: true });
+  await cp(resolve('mcp-scope.ts'), join(extensionDir, 'mcp-scope.ts'));
   const sources = Object.fromEntries(await Promise.all(['index', 'init', 'compact', 'jev', 'config'].map(async name =>
     [name, await readFile(resolve(`${name}.ts`), 'utf8')])));
   const staleError = 'Init cannot reach the 45% target safely (fallback_exceeds_budget). Current session unchanged.';

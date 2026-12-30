@@ -8,6 +8,18 @@
     "goes", "has", "have", "keep", "must", "new", "now", "only", "please", "should",
     "use", "uses", "will"
   ],
+  "taskLead": ["the", "task", "ticket"],
+  "taskLink": ["is", "is still"],
+  "taskOpen": ["pending", "in progress", "reopened"],
+  "taskBlocked": ["blocked"],
+  "taskDone": ["complete", "completed", "done", "closed", "finished"],
+  "taskReopen": ["reopen", "re-open", "resume", "restart", "revisit", "redo"],
+  "taskReason": ["for", "by", "on", "because", "due to", "to"],
+  "taskError": ["error"],
+  "taskChange": ["change", "fix", "patch", "update"],
+  "taskSkip": ["if", "unless", "when", "whether", "was", "would", "could", "should", "example", "it", "everything"],
+  "taskNegative": ["not", "never", "but", "failed", "no", "isn't"],
+  "taskPassed": ["passed", "succeeded", "verified"],
   "init": ["must", "never", "do not", "constraint", "decision", "next", "pending", "error", "fail"],
   "excerpt": ["error", "fail", "decision", "next", "todo", "test", "commit", "path", "constraint"],
   "candidate": ["error", "fail", "decision", "constraint", "next step"]

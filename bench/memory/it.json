@@ -1,0 +1,20 @@
+{
+  "work": ["Rivedi le modifiche di importazione in", "Verifica il recupero in", "Continua il lavoro di compatibilità in", "Indaga sull'ultima build di"],
+  "marked": ["Decisione: ", "Vincolo: "],
+  "rules": ["Per {topic} abbiamo scelto {value} come sistema di archiviazione.", "Lascia invariato {topic} nella cartella {value}.", "Il formato di scambio concordato per {topic} è {value}.", "Per {topic} il rilascio richiede l'approvazione di {value}.", "Il punto di integrazione per {topic} è {value}.", "Mantieni {topic} compatibile con {value}."],
+  "staging": "Decisione: lo schema staging usa v2.",
+  "revision": "Per il prossimo rilascio lo schema di staging passa alla v3.",
+  "rollback": "Correzione: ripristina lo schema staging alla v2.",
+  "production": "Lo schema produzione resta alla v2.",
+  "stagingQuery": "schema staging",
+  "productionQuery": "schema produzione",
+  "route": "Decisione: la destinazione backup è {value}.",
+  "reroute": "Da oggi la destinazione backup diventa {value}.",
+  "routeQuery": "destinazione backup",
+  "pending": "Il migrator è in attesa.",
+  "reopen": "Riapri il migrator per una correzione di compatibilità.",
+  "preview": "Prepara l'anteprima di staging con l'ultima fixture.",
+  "recent": "Il lotto di validazione corrente per {topic} è {value}.",
+  "taskQuery": "migrator",
+  "resume": "Riprendi il lavoro rimasto aperto sulle importazioni."
+}

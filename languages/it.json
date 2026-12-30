@@ -8,5 +8,17 @@
     "che", "con", "dal", "dalla", "dei", "del", "della", "delle", "gli", "nel", "nella",
     "per", "sul", "sulla", "una", "uno", "deve", "non", "ora", "solo", "usa", "usare"
   ],
+  "taskLead": ["il", "la", "lo", "attività", "ticket"],
+  "taskLink": ["è", "è ancora"],
+  "taskOpen": ["in attesa", "in corso", "riaperto", "riaperta"],
+  "taskBlocked": ["bloccato", "bloccata"],
+  "taskDone": ["completo", "completa", "completato", "completata", "fatto", "fatta", "chiuso", "chiusa", "concluso", "conclusa"],
+  "taskReopen": ["riapri", "riaprire", "riprendi", "riprendere", "riavvia", "riavviare", "rifai", "rifare"],
+  "taskReason": ["per", "da", "dal", "dalla", "perché", "a causa di"],
+  "taskError": ["errore"],
+  "taskChange": ["modifica", "correzione", "aggiornamento"],
+  "taskSkip": ["se", "quando", "era", "sarebbe", "potrebbe", "dovrebbe", "esempio", "tutto", "questo"],
+  "taskNegative": ["non", "mai", "ma", "fallito", "falliti"],
+  "taskPassed": ["superato", "superati", "superate", "verificato", "riuscito"],
   "init": ["vincol", "non ", "deve", "prossim", "errore"]
 }

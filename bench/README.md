@@ -1,5 +1,7 @@
 # Long-session benchmark
 
+For a deterministic, fully local study of up to 40 consecutive compactions, see [Memory retention](memory/README.md). It requires Node only and uses synthetic histories without Pi, a model or network access.
+
 `lctest.py` (Python 3, standard library only) measures whether planted facts survive compaction.
 
 - `session --pi`: 24 user turns of about 6,000 tokens of real Python stdlib source, sent through `pi -p` into one saved session. 12 access codes are planted as `# NOTE:` lines in turns 1–8, and 4 of them are changed by `# CORRECTION:` lines in turns 12–16. A final turn asks for every current code as JSON; the score is exact matches and stale (pre-correction) answers. The total is about 150k tokens, so a 98k window compacts 2–3 times.

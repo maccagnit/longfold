@@ -5,11 +5,13 @@ Pacchetto [Pi](https://github.com/earendil-works/pi) con due estensioni indipend
 - **`index.ts`, il compattatore Jev.** Al posto del riepilogo generato da Pi crea un checkpoint estrattivo e limitato. Le richieste dell'utente restano testuali, oppure diventano estratti etichettati se sono molto grandi. Conserva evidenze esatte selezionate e, facoltativamente, usa l'API [TypeSafe Jev](https://docs.typesafe.ai/introduction/quickstart) per decidere cosa tenere. La cronologia completa resta nel file di sessione di Pi; il modello può recuperarla con il tool `jev_recall`.
 - **`loop-guard.ts`, la protezione dai fallimenti ripetuti.** Blocca la 4ª chiamata identica dopo tre errori identici e offre `/loop-recover`. Facoltativamente rimuove dalla cronologia reinviata i vecchi blocchi `thinking` per i modelli indicati.
 
-La modalità predefinita non fa chiamate generative: al massimo una richiesta Jev per compattazione, nessuna senza chiave. Versione inglese (di riferimento): [README.md](README.md).
+La modalità predefinita crea i checkpoint senza chiamare un modello generativo. Effettua al massimo una richiesta Jev per compattazione e funziona in locale senza chiave. [Versione inglese](README.md) · [Registro delle modifiche](CHANGELOG.md)
+
+**Novità della 0.3.5** — I checkpoint possono conservare gli aggiornamenti di otto attività identificate per nome, incluse quelle completate, bloccate e riaperte. Ogni aggiornamento rimanda alla fonte. Hanno priorità anche le brevi modifiche alle istruzioni importanti. Vedi [aggiornamenti delle attività](#aggiornamenti-delle-attività) e [benchmark su 40 compattazioni](bench/memory/README.md).
 
 ## Installazione
 
-Richiede Node ≥ 22.19. Le versioni 0.3.x sono verificate su Pi 1.4.0; le versioni precedenti su 0.87.1 e 1.0.2.
+Richiede Node ≥ 22.19. La versione 0.3.5 è stata verificata con Pi 1.12.0 su macOS.
 
 ```sh
 pi install git:github.com/maccagnit/pi-jev-compact        # oppure: pi install https://github.com/maccagnit/pi-jev-compact
@@ -116,9 +118,9 @@ Se i risultati misti occupano più pagine, la prima include `firstPhraseId` e `l
 
 1. L'hook `session_before_compact` di Pi fornisce i messaggi da sostituire e il confine. Il confine lo sceglie Pi, quindi le chiamate ai tool restano insieme ai loro risultati.
 2. Le richieste dell'utente restano testuali, dalla più vecchia alla più recente, fino a 6.000 token stimati. Oltre questo limite hanno priorità le righe marcate, come NOTA, CORREZIONE e VINCOLO, a partire dalle più recenti. Fino a 600 token dello spazio residuo possono andare a brevi aggiornamenti sugli stessi argomenti. Le richieste più recenti ricevono quindi le prime e ultime righe o il testo completo. Ogni estratto riporta l'ID dell'originale. Le richieste omesse restano recuperabili con `jev_recall`. Questo passaggio è locale anche con la chiave Jev.
-3. Fino a 8 estratti di evidenza (righe complete, ≤ 800 caratteri) vengono scelti localmente: materiale recente, corrispondenze con la richiesta corrente, errori e decisioni.
-4. Con la chiave, Jev classifica ogni estratto come KEEP / SUMMARIZE / ARCHIVE / UNCERTAIN. ARCHIVE si applica solo con probabilità ≥ 0,9. Vengono inviati solo la richiesta corrente abbreviata e gli estratti, dopo una redazione di credenziali comuni (chiavi PEM, bearer/basic, assegnazioni `key/token/password/secret` anche in JSON, `sk-`/`ts_`, chiavi AWS, GitHub, Slack, Google, JWT, credenziali negli URL). Non è una garanzia DLP.
-5. Il checkpoint punta a 2.400 token stimati (byte UTF-8 / 3, circa il 25% sopra i token reali per il codice). Può crescere per conservare intere le richieste dell'utente o un riepilogo precedente (al massimo circa 7,7k nel test di stress), ma deve sempre liberare ≥ 512 token e ≥ 30% del tratto sostituito.
+3. Il compattatore sceglie localmente fino a 8 estratti candidati (righe complete, ≤ 800 caratteri) tra materiale recente, corrispondenze con la richiesta corrente, aggiornamenti delle attività, errori e decisioni.
+4. Con la chiave, Jev classifica ogni candidato come KEEP / SUMMARIZE / ARCHIVE / UNCERTAIN. ARCHIVE si applica solo con probabilità ≥ 0,9. Vengono inviati solo la richiesta corrente abbreviata e gli estratti candidati, dopo una redazione di credenziali comuni (chiavi PEM, bearer/basic, assegnazioni `key/token/password/secret` anche in JSON, `sk-`/`ts_`, chiavi AWS, GitHub, Slack, Google, JWT, credenziali negli URL). Non è una garanzia DLP.
+5. Il checkpoint punta a 2.400 token stimati (byte UTF-8 / 3, circa il 25% sopra i token reali per il codice). In modalità estrattiva può usare fino a 600 token in più per le segnalazioni correnti delle attività. Una regola separata permette di conservare intere le richieste dell'utente o un riepilogo precedente (al massimo circa 7,7k nel test di stress). I due margini non si sommano. Ogni checkpoint deve liberare ≥ 512 token e ≥ 30% del tratto sostituito.
 6. Se non si può costruire un checkpoint valido (per esempio troppo poco da recuperare) o l'estensione fallisce, nella stessa richiesta parte la compattazione nativa di Pi. Solo un'interruzione dell'utente annulla. Ogni passaggio al nativo viene salvato nella sessione come voce `pi-jev-compact-fallback` (non inviata al modello) con il motivo, perché in `pi -p` le notifiche non sono visibili.
 
 ### Come vengono scelti gli aggiornamenti
@@ -126,6 +128,22 @@ Se i risultati misti occupano più pagine, la prima include `firstPhraseId` e `l
 Per le richieste fino a 150 token stimati che rischiano di uscire dal checkpoint, il compattatore cerca due parole significative vicine, anche in ordine inverso, già presenti in una riga marcata. Può mancare al massimo una parola significativa della riga precedente. Le righe con un punto interrogativo vengono ignorate. Fino a due richieste successive per coppia di parole possono ricevere priorità. L'ordine cronologico resta invariato.
 
 La somiglianza del testo è un indizio. Può sfuggire una parafrasi o essere selezionata un'istruzione simile con un significato diverso. La regola non dichiara superata una decisione. Se le righe marcate occupano tutto lo spazio, una modifica può ancora uscire dal checkpoint. Per gli aggiornamenti importanti conviene usare un marcatore esplicito.
+
+### Aggiornamenti delle attività
+
+Una breve frase dell'utente come «Il report vendite è in attesa», «OPS-42: bloccato» o «Riapri il report vendite» può introdurre un'attività. Il compattatore segue fino a otto argomenti nel tratto corrente e nel checkpoint compatibile precedente. Conserva testo, ruolo e ID originali. Una dichiarazione dell'assistente da sola non cambia lo stato.
+
+Uno strumento può aggiornare un argomento già noto quando il testo e l'esito della chiamata concordano. Il compattatore esclude le letture e le ricerche più comuni e i risultati di `jev_recall`. Per un gateway MCP verifica l'operazione nella chiamata corrispondente. Una patch completata può riguardare solo una parte del lavoro.
+
+Se un messaggio breve cita un unico argomento noto senza chiarire cosa è cambiato, il checkpoint può mostrare sia la segnalazione precedente sia l'ultima menzione. L'ID indicato permette di verificare la fonte con `jev_recall`. Le etichette descrivono l'ultima corrispondenza riconosciuta. Lo stato effettivo del progetto va verificato.
+
+La regola diretta considera una riga di massimo 240 caratteri. Anche una richiesta più lunga può essere associata a una segnalazione esistente se nella frase iniziale indica l'attività e uno stato o una riapertura. Una domanda che chiede di riaprire un'attività conta solo come messaggio collegato. Per ricevere questa priorità, la richiesta completa deve rientrare in 600 token stimati e il risultato dello strumento in 150. Log lunghi, pronomi e parafrasi possono sfuggire.
+
+Gli aggiornamenti dell'utente condividono i 600 token riservati alle modifiche di richieste marcate, che hanno precedenza. Gli otto candidati includono i tre estratti più recenti e, quando più segnalazioni competono per lo spazio, una corrispondenza con l'obiettivo corrente se disponibile. Per quel posto, a parità di punteggio tra risultati degli strumenti, prevale la fonte identificabile più recente. Dopo una modifica esplicita, il risultato precedente perde priorità salvo che sia recente o pertinente all'obiettivo.
+
+Il checkpoint estrattivo può includere fino a quattro segnalazioni correnti oltre agli otto candidati. Queste aggiunte restano locali. Non ampliano la richiesta al selettore o il prompt del riepilogo e non ripristinano risultati classificati ARCHIVE.
+
+Il compattatore conserva prima tutto ciò che entra nel budget ordinario. Poi riprova a inserire le segnalazioni correnti rimaste fuori e, a seguire, gli altri estratti selezionati a cui hanno sottratto spazio. Solo le segnalazioni correnti e le loro etichette possono usare il margine condiviso di 600 token oltre i 2.400. Il compattatore usa solo lo spazio necessario e rinuncia al margine quando il testo protetto richiede già un budget maggiore. Se una segnalazione esce dal checkpoint, può perdersi anche il collegamento a un aggiornamento successivo dello strumento. I tagli piccoli possono omettere le etichette.
 
 ### `/jev-compact init`
 
@@ -137,12 +155,13 @@ Recupero straordinario per una sessione già troppo grande. Due passaggi locali,
 - Dettagli non marcati di vecchie richieste possono uscire dal checkpoint quando si raggiunge il limite di 6.000 token; restano recuperabili con `jev_recall`.
 - La modalità `summary` non ha mai prodotto un riepilogo accettato da un Qwen locale entro 20 s. Conviene `fast`, salvo modelli veloci.
 - Eliminare il file di sessione elimina gli originali recuperabili. Nelle sessioni `--no-session` restano solo in memoria.
-- I test offline della versione 0.3.4 sono stati eseguiti su macOS con Pi 1.12.0 e Windows con Pi 1.5.2. Linux resta da verificare.
+- L'ultima verifica su Windows riguarda la versione 0.3.4 con Pi 1.5.2. Linux resta da verificare.
 
 ## Sviluppo
 
 ```sh
 npm test
+node --test bench/memory/memory.test.mjs
 PI_PACKAGE_DIR="$(npm root -g)/@earendil-works/pi-coding-agent" npm run test:integration
 TYPESAFE_API_KEY=... npm run test:live     # solo dati sintetici, inviati a TypeSafe
 ```

@@ -1,0 +1,20 @@
+{
+  "work": ["Review the import changes in", "Check the recovery path in", "Continue the compatibility work in", "Investigate the latest build of"],
+  "marked": ["Decision: ", "Constraint: "],
+  "rules": ["For {topic}, we chose {value} as the storage backend.", "Leave {topic} under {value} untouched.", "The agreed wire format for {topic} is {value}.", "For {topic}, deployments require approval from {value}.", "The integration point for {topic} is {value}.", "Keep {topic} compatible with {value}."],
+  "staging": "Decision: staging schema uses v2.",
+  "revision": "For the next release the schema for staging moves to v3.",
+  "rollback": "Correction: roll back the staging schema to v2.",
+  "production": "Production schema stays on v2.",
+  "stagingQuery": "staging schema",
+  "productionQuery": "production schema",
+  "route": "Decision: the backup route goes to {value}.",
+  "reroute": "We now send the backup route to {value}.",
+  "routeQuery": "backup route",
+  "pending": "The migrator is pending.",
+  "reopen": "Reopen the migrator for a compatibility fix.",
+  "preview": "Prepare the staging preview using the latest fixture.",
+  "recent": "The current validation batch for {topic} is {value}.",
+  "taskQuery": "migrator",
+  "resume": "Resume the outstanding import work."
+}

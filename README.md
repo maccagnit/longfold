@@ -5,11 +5,13 @@ A [Pi](https://github.com/earendil-works/pi) package with two independent extens
 - **`index.ts`, the Jev compactor.** It replaces Pi's LLM-written compaction summary with a bounded, extractive checkpoint. User requests are kept verbatim, or as labelled excerpts when they're very large. Selected exact evidence is kept, and the [TypeSafe Jev](https://docs.typesafe.ai/introduction/quickstart) API optionally decides what to keep. The full history stays in Pi's session file, and the model can read it back with the `jev_recall` tool.
 - **`loop-guard.ts`, the repeated-failure guard.** It stops the 4th identical tool call after three identical errors and offers `/loop-recover`. It can also, optionally, drop stale `thinking` blocks from replayed history for the models you list.
 
-The default compaction mode makes no generative LLM call: at most one Jev request per compaction, and none when no key is configured. Italian version: [README.it.md](README.it.md).
+The default mode builds checkpoints without calling a generative model. It makes at most one Jev request per compaction and works locally without a key. [Italian README](README.it.md) · [Changelog](CHANGELOG.md)
+
+**New in 0.3.5** — Checkpoints can keep recent reports for up to eight named tasks, including completed, blocked and reopened work. Each report links back to its source. Short follow-ups to important instructions also get priority. See [task updates](#task-updates) and the [40-compaction benchmark](bench/memory/README.md).
 
 ## Install
 
-Requires Node ≥ 22.19. Version 0.3.x is verified on Pi 1.4.0; earlier releases were verified on 0.87.1 and 1.0.2.
+Requires Node ≥ 22.19. Version 0.3.5 was tested with Pi 1.12.0 on macOS.
 
 ```sh
 pi install git:github.com/maccagnit/pi-jev-compact        # or: pi install https://github.com/maccagnit/pi-jev-compact
@@ -118,9 +120,9 @@ If mixed results span multiple pages, the first page includes `firstPhraseId` an
 
 1. Pi's `session_before_compact` hook supplies the messages to replace and the boundary. Pi chooses the boundary, so tool calls and their results stay together.
 2. User requests are carried forward verbatim, newest last, while they total ≤ 6,000 estimated tokens. Above that limit, marked lines such as NOTE, CORRECTION, must and never get priority, newest first. Up to 600 tokens of the remaining space can go to short follow-ups on the same topics. Recent requests then get their first and last lines or their full text. Excerpts carry the source entry ID. Omitted requests remain available through `jev_recall`. This step runs locally with or without a Jev key.
-3. Up to 8 evidence excerpts (complete lines, ≤ 800 characters each) are chosen locally: recent material, matches with the current request, errors and decisions.
-4. With a key, Jev classifies each excerpt as KEEP / SUMMARIZE / ARCHIVE / UNCERTAIN. ARCHIVE is applied only at probability ≥ 0.9. Only the shortened current request and the excerpts are sent, after best-effort credential redaction (PEM keys, bearer/basic auth, `key/token/password/secret` assignments including JSON, `sk-`/`ts_`, AWS, GitHub, Slack, Google keys, JWTs, URL credentials). This is not a DLP guarantee.
-5. The checkpoint targets 2,400 estimated tokens (UTF-8 bytes / 3, about 25% above real tokens for code). It may grow to carry the user requests or an earlier summary intact (about 7.7k at most in the stress test), but it must always free ≥ 512 tokens and ≥ 30% of the span it replaces.
+3. Up to 8 candidate excerpts (complete lines, ≤ 800 characters each) are chosen locally from recent material, matches with the current request, task reports, errors and decisions.
+4. With a key, Jev classifies each candidate as KEEP / SUMMARIZE / ARCHIVE / UNCERTAIN. ARCHIVE is applied only at probability ≥ 0.9. Only the shortened current request and the candidates are sent, after best-effort credential redaction (PEM keys, bearer/basic auth, `key/token/password/secret` assignments including JSON, `sk-`/`ts_`, AWS, GitHub, Slack, Google keys, JWTs, URL credentials). This is not a DLP guarantee.
+5. The checkpoint targets 2,400 estimated tokens (UTF-8 bytes / 3, about 25% above real tokens for code). An extractive checkpoint can use up to 600 extra tokens for current task reports. A separate rule can preserve user requests or an earlier summary intact (about 7.7k at most in the stress test). The allowances do not stack. Every checkpoint must free ≥ 512 tokens and ≥ 30% of the span it replaces.
 6. If no valid checkpoint can be built (for example too little to reclaim) or the extension fails, Pi's native compaction runs in the same request. Only a user abort cancels. Each fall-through is saved in the session as a `pi-jev-compact-fallback` custom entry (not sent to the model) with the reason, because notices aren't visible in `pi -p`.
 
 ### How follow-ups are selected
@@ -128,6 +130,22 @@ If mixed results span multiple pages, the first page includes `firstPhraseId` an
 When a user request of up to 150 estimated tokens risks being dropped, the compactor checks its lines against earlier marked lines. It looks for a pair of neighboring content words in either order and allows at most one content word from the marked line to be missing. It skips lines containing a question mark. Up to two follow-ups per pair can earn priority so a routine check need not displace a change. The original and the follow-ups stay in chronological order.
 
 This is a wording heuristic. It can miss paraphrases or match a related instruction with a different meaning. It never declares an older instruction obsolete. A full budget of marked lines can still crowd out a change. Marking an important change explicitly helps.
+
+### Task updates
+
+A short user statement such as “The invoice export is pending”, “OPS-42: blocked” or “Reopen the invoice export” can introduce a task. The compactor tracks at most eight named topics in the current span and the preceding compatible checkpoint. It keeps the original wording, role and entry ID. An assistant's claim alone cannot advance a task.
+
+A tool can update an existing topic when its report and success or failure flag agree. The compactor skips common read and search tools and its own recall results. For an MCP gateway it checks the paired call to identify the operation. Tool names and text are imperfect clues. A completed patch may cover only part of the task.
+
+If a later short message mentions just one known topic but the transition is unclear, the checkpoint can show both the earlier report and the latest mention. Use the linked ID with `jev_recall` to check the source. The labels describe the latest recognized match. They do not establish the current state of the project.
+
+Direct matching checks one line of up to 240 characters. Longer user requests can qualify an existing report if their opening sentence names the task and includes a status or a reopening action. A question asking to reopen a task counts only as a related message. The entire request must fit within 600 estimated tokens to earn this priority. Tool reports must fit within 150. Long logs, pronouns and paraphrases can leave an update unrecognized.
+
+User updates share the existing 600-token allowance with follow-ups to marked requests, which take priority. The eight candidates include three recent excerpts and, when task reports compete for space, a match for the active goal if available. For that slot, a tie between tool results favors the newer identifiable source. An older report loses priority after an explicit change unless it remains recent or relevant to the goal.
+
+An extractive checkpoint can include up to four current reports beyond the eight candidates. These reports stay local. They do not enlarge the selector request or the summary prompt or restore an ARCHIVE choice.
+
+The compactor first packs the evidence within the usual budget. It keeps everything that fits, then retries missing current reports before other selected quotes they displaced. Only current reports and their labels can count toward the shared 600-token margin above 2,400. The compactor uses only the space needed. It skips this margin when protected text already requires a larger budget. A report that leaves the checkpoint can break the link to a later tool update. Small compactions can omit the labels to fit.
 
 ### `/jev-compact init`
 
@@ -139,7 +157,7 @@ This is a one-off rescue for a session that is already too large. It makes two l
 - Unmarked details in old user requests can leave the checkpoint once the 6,000-token pin cap is reached; they stay recoverable through `jev_recall`.
 - `summary` mode has never produced an accepted summary from a local Qwen within its 20 s limit. Keep `fast` unless your model is fast.
 - Deleting the session file deletes the recoverable originals. `--no-session` sessions keep them only in memory.
-- The offline tests for 0.3.4 ran on macOS with Pi 1.12.0 and Windows with Pi 1.5.2. Linux remains unverified.
+- Windows was last tested with 0.3.4 and Pi 1.5.2. Linux remains unverified.
 
 ## Development
 
@@ -149,6 +167,7 @@ Compaction uses all dictionaries in [languages/](languages/) together, so one co
 
 - `pin` lists phrases that flag important user instructions. Matching uses the existing JavaScript word boundaries.
 - `topicSkip` lists common lowercase words to ignore when matching follow-ups. Topic matching also skips words shorter than three characters and standalone ASCII numbers.
+- The `task*` lists describe short reports, requests to reopen work, status words, exclusions and scope qualifiers. The subject matcher accepts up to four words and preserves scoped identifiers such as `sync-east`.
 - `init`, `excerpt` and `candidate` provide substring hints for initial recovery, excerpt selection and ranking. Omit unused lists.
 
 Entries are case-insensitive literal strings. Spaces inside a string are significant. The extension compiles these rules once when the module loads.
@@ -157,6 +176,7 @@ Entries are case-insensitive literal strings. Spaces inside a string are signifi
 
 ```sh
 npm test                                   # unit tests, no network
+node --test bench/memory/memory.test.mjs   # offline benchmark checks
 PI_PACKAGE_DIR="$(npm root -g)/@earendil-works/pi-coding-agent" npm run test:integration
 TYPESAFE_API_KEY=... npm run test:live     # synthetic data only; sends to TypeSafe
 ```

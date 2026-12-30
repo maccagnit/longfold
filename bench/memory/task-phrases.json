@@ -1,0 +1,48 @@
+{
+  "en": {
+    "direct": [
+      "The {name} is pending.",
+      "Error: {name} blocked by an index conflict.",
+      "The {name} is complete.",
+      "Reopen the {name} for compatibility."
+    ],
+    "ticket": [
+      "{name}: pending",
+      "{name}: blocked",
+      "{name}: done",
+      "{name}: reopened"
+    ],
+    "prose": [
+      "We still need to finish {name}.",
+      "Cannot proceed with {name} until the index is repaired.",
+      "All checks for {name} passed. Work finished.",
+      "Please put {name} back on the list."
+    ],
+    "check": "Is {name} complete?",
+    "blocked": "{name} is blocked.",
+    "claim": "{name} is complete."
+  },
+  "it": {
+    "direct": [
+      "Il {name} è in attesa.",
+      "Errore: {name} bloccato per un conflitto.",
+      "Il {name} è completato.",
+      "Riapri il {name} per un controllo."
+    ],
+    "ticket": [
+      "{name}: in attesa",
+      "{name}: bloccato",
+      "{name}: completato",
+      "{name}: riaperto"
+    ],
+    "prose": [
+      "Ci manca ancora il lavoro su {name}.",
+      "Impossibile procedere con {name} finché non sistemiamo l'indice.",
+      "Verifiche superate per {name}. Lavoro concluso.",
+      "Rimetti {name} tra le cose da fare."
+    ],
+    "check": "Il {name} è completato?",
+    "blocked": "Il {name} è bloccato.",
+    "claim": "Il {name} è completato."
+  }
+}
