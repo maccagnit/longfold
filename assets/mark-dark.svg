@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="336" height="336" viewBox="0 0 336 336" role="img" aria-label="Longfold">
+  <title>Longfold</title>
+  <g transform="translate(24 0) scale(1)"><g fill="#4967FF">
+    <path d="M0 0H112V212H150V248L68 336H36V290L0 284Z"/>
+    <path fill="#2036B1" d="M0 254 112 178V212L0 284ZM36 290 150 212V248L68 336H36Z"/>
+    <path fill="#91A6FF" d="M68 336 150 248H288V336Z"/>
+  </g></g>
+</svg>

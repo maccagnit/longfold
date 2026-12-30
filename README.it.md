@@ -1,8 +1,13 @@
-# Longfold
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/longfold-dark.svg">
+    <img alt="Longfold" src="./assets/longfold.svg" width="370">
+  </picture>
+</h1>
 
-**Fold the context. Keep the thread.**
-
-Compattazione locale del contesto per agenti AI. [English](README.md)
+<p align="center"><strong>Fold the context. Keep the thread.</strong></p>
+<p align="center">Compattazione locale del contesto per agenti AI.</p>
+<p align="center"><a href="README.md">English</a></p>
 
 **Longfold per [Pi](https://github.com/earendil-works/pi)** permette di proseguire sessioni di programmazione molto lunghe. Nella modalità predefinita `fast` crea un checkpoint compatto a partire dai messaggi originali senza chiedere a un LLM di generare un riassunto. La cronologia completa resta nel file di sessione di Pi. L’agente può cercarla per testo o recuperare una voce precisa tramite ID.
 
