@@ -3,6 +3,7 @@ import { MARKED, SALIENT, EXCERPT_HINT, CANDIDATE_HINT } from "./languages/index
 import { select } from "./jev.ts";
 
 export const LIMITS = Object.freeze({ checkpointTokens: 2400, pinTokens: 6000, filesShown: 40, pinTokensEach: 600, pinTokensMin: 150, inputTokens: 6000, outputTokens: 1000, minSavedTokens: 512, summaryTimeoutMs: 20000 });
+// Keep the persisted format readable across the Longfold rename in both directions.
 export const MARKER = "pi-jev-compact/v1";
 // Deliberately conservative and deterministic; telemetry labels these as estimates.
 export const tokens = text => Math.ceil(Buffer.byteLength(text, "utf8") / 3);

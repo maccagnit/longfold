@@ -9,7 +9,7 @@ import { MARKER, tokens } from '../compact.ts';
 const source=process.argv[2];if(!source) throw Error('Usage: node scripts/replay-session.mjs /path/to/session.jsonl');
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const originalHash=digest(await readFile(source));
-const dir=await mkdtemp(join(tmpdir(),'jev-replay-'));
+const dir=await mkdtemp(join(tmpdir(),'longfold-replay-'));
 const key=process.env.TYPESAFE_API_KEY;delete process.env.TYPESAFE_API_KEY;
 let session;
 try {

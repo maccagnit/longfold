@@ -15,7 +15,8 @@ for (const e of entries) {
   if (e.type !== 'compaction') continue;
   const ctx = sdk.buildSessionContext(branchTo(e)).messages.reduce((n, m) => n + sdk.estimateTokens(m), 0);
   const m = e.details?.metrics ?? {};
-  rows.push({ n: rows.length + 1, atUserTurn: userTurns, turnsSincePrevious: userTurns - lastAt, engine: e.details?.engine ? 'jev' : 'native',
+  const engine = e.details?.engine === 'pi-jev-compact/v1' ? 'longfold' : e.details?.engine ?? 'native';
+  rows.push({ n: rows.length + 1, atUserTurn: userTurns, turnsSincePrevious: userTurns - lastAt, engine,
     summaryTokens: Math.ceil(Buffer.byteLength(e.summary) / 3), contextAfter: ctx, roomBeforeNextTrigger: window - reserve - ctx,
     jev: m.jev ?? null, pins: m.pins ?? null, summaryModelTokens: e.usage?.totalTokens ?? null });
   lastAt = userTurns;

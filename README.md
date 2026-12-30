@@ -1,27 +1,39 @@
-# Pi Jev Compact
+# Longfold
 
-A [Pi](https://github.com/earendil-works/pi) package with two independent extensions:
+**Fold the context. Keep the thread.**
 
-- **`index.ts`, the Jev compactor.** It replaces Pi's LLM-written compaction summary with a bounded, extractive checkpoint. User requests are kept verbatim, or as labelled excerpts when they're very large. Selected exact evidence is kept, and the [TypeSafe Jev](https://docs.typesafe.ai/introduction/quickstart) API optionally decides what to keep. The full history stays in Pi's session file, and the model can read it back with the `jev_recall` tool.
-- **`loop-guard.ts`, the repeated-failure guard.** It stops the 4th identical tool call after three identical errors and offers `/loop-recover`. It can also, optionally, drop stale `thinking` blocks from replayed history for the models you list.
+Local context compaction for AI agents. [Italiano](README.it.md)
 
-The default compaction mode makes no generative LLM call: at most one Jev request per compaction, and none when no key is configured. Italian version: [README.it.md](README.it.md).
+**Longfold for [Pi](https://github.com/earendil-works/pi)** keeps long coding sessions moving. In the default fast mode, it builds a compact checkpoint from the original messages without asking an LLM to write a summary. The full history stays in Pi’s session file. The agent can search it or recover a specific entry by ID.
+
+The `pi-longfold` package includes two independent extensions.
+
+- **Context compaction** (`index.ts`) keeps user requests, constraints and selected evidence from messages and tool results. Large requests become labelled excerpts. Selection runs locally unless you configure [TypeSafe Jev](https://docs.typesafe.ai/introduction/quickstart), an optional service that receives up to one request per compaction.
+- **Tool guards** (`loop-guard.ts`) stop a fourth identical call after three identical errors and provide `/loop-recover`. You can also filter stale `thinking` blocks for specific models.
 
 ## Install
 
-Requires Node ≥ 22.19. Version 0.3.x is verified on Pi 1.4.0; earlier releases were verified on 0.87.1 and 1.0.2.
+Requires Node ≥ 22.19. Install Longfold from GitHub.
 
 ```sh
-pi install git:github.com/maccagnit/pi-jev-compact        # or: pi install https://github.com/maccagnit/pi-jev-compact
-pi install git:github.com/maccagnit/pi-jev-compact@v0.3.0 # pinned to a tag
-pi install ./pi-jev-compact                             # from a local checkout (not copied)
+pi install git:github.com/maccagnit/longfold
 ```
 
-Try it for one run without changing settings: `pi -e git:github.com/maccagnit/pi-jev-compact`.
+To use a local checkout in place, run `pi install ./longfold`. To try Longfold once without changing settings, run `pi -e git:github.com/maccagnit/longfold`.
 
 Both extensions are enabled after install. Toggle each one with `pi config` (select it, then press Space), then run `/reload` in open sessions.
 
 **Use only one compactor.** Disable other compaction extensions (for example `billion-context`'s `pi-native.js`) before enabling `index.ts`. The extension stands down if it sees the `compress`/`decompress`/`acp_status` tools, but it can't detect every other compactor.
+
+### Upgrading from Pi Jev Compact
+
+Longfold is the same project. Keep only one copy enabled. If your installation tracks a Git tag, that tag still contains the original code. Use the current branch for the Longfold commands.
+
+- Use `/longfold status` after reloading. The previous `/jev-compact` command still works as an alias.
+- The extension reads `longfold.json` first and uses `pi-jev-compact.json` only if the new file is absent. It never rewrites either file.
+- Existing sessions need no conversion. The tool name `jev_recall` and the session format identifier `pi-jev-compact/v1` stay unchanged so old checkpoints still work. Recall works locally without a Jev key.
+
+For an existing Git clone, update its remote with `git remote set-url origin https://github.com/maccagnit/longfold.git`.
 
 ## Configuration
 
@@ -40,11 +52,11 @@ A key file is the more reliable choice: it works in the TUI, in `pi -p`, and whe
 mkdir -p ~/.config/jev && (umask 077 && printf '%s' 'YOUR_KEY' > ~/.config/jev/typesafe.key)
 ```
 
-`/jev-compact status` shows where the key came from (`jevKey`: `env`, `file`, `none`, `file_empty` or `file_unreadable`). Each checkpoint records what happened in `details.metrics.jev`: `ok`, `missing_key`, `timeout`, `unavailable` or `input_budget`. Without a key, the extension keeps every selected excerpt (local mode).
+`/longfold status` shows where the key came from (`jevKey`: `env`, `file`, `none`, `file_empty` or `file_unreadable`). Each checkpoint records what happened in `details.metrics.jev`: `ok`, `missing_key`, `timeout`, `unavailable` or `input_budget`. Without a key, the extension keeps every selected excerpt (local mode).
 
 ### Config file
 
-Path: `<Pi agent dir>/pi-jev-compact.json`, normally `~/.pi/agent/pi-jev-compact.json`; `PI_CODING_AGENT_DIR` moves it. It's read when the extension loads, so run `/reload` after editing it.
+Path: `<Pi agent dir>/longfold.json`, normally `~/.pi/agent/longfold.json`; `PI_CODING_AGENT_DIR` moves it. It's read when the extension loads, so run `/reload` after editing it.
 
 ```json
 {
@@ -58,11 +70,11 @@ Path: `<Pi agent dir>/pi-jev-compact.json`, normally `~/.pi/agent/pi-jev-compact
 | `typesafeApiKeyFile` | `~/.config/jev/typesafe.key` | File holding the TypeSafe key, used when `TYPESAFE_API_KEY` is unset. `~` is expanded. A missing default file just means local mode. |
 | `stripThinkingModels` | `[]` | `provider/model-id` patterns (`*` wildcard). For these models, the loop guard drops earlier `thinking` blocks from the request projection. The saved session is unchanged. This helped a local Qwen escape a 112-call retry loop (see [docs/INCIDENT-2026-10-04.md](docs/INCIDENT-2026-10-04.md)). |
 
-A malformed file never stops Pi from starting: defaults apply, and `/jev-compact status` reports `configError`.
+A malformed file never stops Pi from starting: defaults apply, and `/longfold status` reports `configError`.
 
 ### Optional tool guards
 
-The usual guard still stops a fourth identical failed call. The three optional guards in `pi-jev-compact.json` default to empty lists. The example below requires **0.3.4 or newer**. Replace the sample names with the exact names reported by Pi.
+The usual guard still stops a fourth identical failed call. The three optional guards in `longfold.json` default to empty lists. The example below uses the guard options introduced in **0.3.4**. Replace the sample names with the exact names reported by Pi.
 
 ```json
 {
@@ -90,7 +102,7 @@ When using **pi-mcp-adapter**, `mcp` serves many operations. Only successful `de
 
 The `mcpError` rule accepts `tool_not_found`, `server_not_found` or `server_disabled` from the adapter's structured result. It tracks the operation, requested name and server. A corrected name or different server gets a fresh attempt. Use `mcpTool` to check a single field inside the selected tool's `args` object or JSON string. Free-form content and nested tool calls are left alone.
 
-The rules apply to the current user turn. Run `/reload` after editing the file. The `guards` section of `/jev-compact status` shows the model match and configured rule counts.
+The rules apply to the current user turn. Run `/reload` after editing the file. The `guards` section of `/longfold status` shows the model match and configured rule counts.
 
 ### Pi's own compaction settings
 
@@ -99,12 +111,12 @@ Ordinary compaction keeps Pi's trigger and boundary: it compacts when context ex
 ## Commands and tool
 
 ```text
-/jev-compact status    version, mode, key source, conflicts, metrics of the last checkpoint
-/jev-compact fast      default: extractive checkpoint, no generative call
-/jev-compact summary   add one bounded summary call to the active model (falls back to fast)
-/jev-compact off       hand compaction back to Pi for this process (on re-enables)
-/jev-compact init      one-off rescue of an already oversized session (see below)
-/compact               Pi's normal command; uses the Jev checkpoint while enabled
+/longfold status       version, mode, key source, conflicts, metrics of the last checkpoint
+/longfold fast         default: extractive checkpoint, no generative call
+/longfold summary      add one bounded summary call to the active model (falls back to fast)
+/longfold off          hand compaction back to Pi for this process (on re-enables)
+/longfold init         one-off rescue of an already oversized session (see below)
+/compact               Pi's normal command; uses the Longfold checkpoint while enabled
 /loop-recover          continue from before a repeated-failure loop, in a preserved copy
 ```
 
@@ -119,7 +131,7 @@ The model gets one tool, `jev_recall`. It takes `query` (case-insensitive substr
 5. The checkpoint targets 2,400 estimated tokens (UTF-8 bytes / 3, about 25% above real tokens for code). It may grow to carry the user requests or an earlier summary intact (about 7.7k at most in the stress test), but it must always free ≥ 512 tokens and ≥ 30% of the span it replaces.
 6. If no valid checkpoint can be built (for example too little to reclaim) or the extension fails, Pi's native compaction runs in the same request. Only a user abort cancels. Each fall-through is saved in the session as a `pi-jev-compact-fallback` custom entry (not sent to the model) with the reason, because notices aren't visible in `pi -p`.
 
-### `/jev-compact init`
+### `/longfold init`
 
 This is a one-off rescue for a session that is already too large. It makes two local passes (no API calls) and builds a fragment checkpoint aimed at 45% of the window. It then writes it into a **copy** of the session and switches to it; the original stays in `/resume`. It needs a saved session, an idle agent and a model with a known context window. It uses Pi's internal `prepareCompaction` (`dist/core/compaction/compaction.js`), which isn't part of the public API: a future Pi release may break `init` without affecting ordinary compaction.
 
@@ -129,7 +141,7 @@ This is a one-off rescue for a session that is already too large. It makes two l
 - Unmarked details in old user requests can leave the checkpoint once the 6,000-token pin cap is reached; they stay recoverable through `jev_recall`.
 - `summary` mode has never produced an accepted summary from a local Qwen within its 20 s limit. Keep `fast` unless your model is fast.
 - Deleting the session file deletes the recoverable originals. `--no-session` sessions keep them only in memory.
-- The offline tests for 0.3.4 ran on macOS with Pi 1.12.0 and Windows with Pi 1.5.2. Linux remains unverified.
+- Before the rename, the 0.3.x series was verified on Pi 1.4.0 and earlier releases on 0.87.1 and 1.0.2. The offline tests for 0.3.4 ran on macOS with Pi 1.12.0 and Windows with Pi 1.5.2. Linux remains unverified.
 
 ## Development
 

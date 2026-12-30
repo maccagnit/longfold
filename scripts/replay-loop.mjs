@@ -33,8 +33,8 @@ try {
     const agentDir = join(homedir(), '.pi/agent');
     const runtime = await sdk.ModelRuntime.create({ authPath: join(agentDir, 'auth.json'), modelsPath: join(agentDir, 'models.json'),
       modelsStorePath: join(dir, 'models.json'), refreshOnCreate: false });
-    const [provider, ...id] = (process.env.PI_JEV_LIVE_MODEL ?? '').split('/');
-    const model = runtime.getModel(provider, id.join('/')); assert(model, 'Set PI_JEV_LIVE_MODEL=provider/model-id');
+    const [provider, ...id] = (process.env.LONGFOLD_LIVE_MODEL ?? process.env.PI_JEV_LIVE_MODEL ?? '').split('/');
+    const model = runtime.getModel(provider, id.join('/')); assert(model, 'Set LONGFOLD_LIVE_MODEL=provider/model-id');
     const started = Date.now();
     let messages = sdk.convertToLlm(projection.messages);
     if (process.argv.includes('--drop-thinking')) messages = withoutReplayedThinking(messages, model, ['*']);

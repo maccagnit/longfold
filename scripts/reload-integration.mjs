@@ -4,7 +4,7 @@ import { cp, mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { sdk } from './pi-sdk.mjs';
-const dir = await mkdtemp(join(tmpdir(), 'jev-hot-reload-'));
+const dir = await mkdtemp(join(tmpdir(), 'longfold-hot-reload-'));
 let session;
 const key = process.env.TYPESAFE_API_KEY;
 delete process.env.TYPESAFE_API_KEY;
@@ -37,7 +37,7 @@ try {
   const notifications = [];
   await session.bindExtensions({ mode: 'json', uiContext: { notify: text => notifications.push(text) },
     onError: e => { throw Error(JSON.stringify(e)); }, commandContextActions: { waitForIdle: () => session.waitForIdle() } });
-  const init = async () => { await session.prompt('/jev-compact init'); return notifications.at(-1); };
+  const init = async () => { await session.prompt('/longfold init'); return notifications.at(-1); };
   assert((await init()).includes(staleError));
   await writeFile(join(extensionDir, 'init.mjs'), legacy(sources.init));
   await session.reload();
@@ -65,7 +65,7 @@ try {
   assert.equal(result.details.engine, 'reload-marker');
   assert.equal(result.details.metrics.jev, 'reloaded-selector');
   assert(result.summary.includes('RELOAD_SENTINEL'));
-  await session.prompt('/jev-compact status');
+  await session.prompt('/longfold status');
   assert.equal(JSON.parse(notifications.at(-1)).version, version);
   console.log(JSON.stringify({ node: process.version, sameProcess: true, legacyReloadFailureReproduced: true,
     migrationWithoutRestart: true, initReloads: true, compactReloads: true, transitiveSelectorReloads: true,

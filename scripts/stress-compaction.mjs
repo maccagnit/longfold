@@ -1,6 +1,6 @@
 // Offline: does the checkpoint grow across many compactions, and how much room is left to work?
 // Real Pi preparation/boundaries + this extension's compact(); no network, no model. A cancelled
-// Jev compaction is modelled as a 2,500-token native summary ("native" in the output).
+// Longfold compaction is modelled as a 2,500-token native summary ("native" in the output).
 // Usage: node scripts/stress-compaction.mjs [--impl dir-with-compact.ts] [--compactions 40] [--shape name] [--plain-facts]
 //   [--window 98304] [--reserve 16384] [--keep 20000]
 import { join, resolve } from 'node:path';
@@ -59,10 +59,10 @@ async function run(shapeName) {
     const preparation = prepareCompaction(branchEntries, { enabled: true, reserveTokens: RESERVE, keepRecentTokens: KEEP });
     if (!preparation) continue;
     const result = await compact({ preparation, branchEntries, signal: new AbortController().signal });
-    let mode = 'jev', summary, details;
+    let mode = 'longfold', summary, details;
     if (result.compaction) ({ summary, details } = result.compaction);
     else { mode = `native(${result.reason})`; summary = text(2500, 'Native summary stub. '); details = { readFiles: [], modifiedFiles: [] }; }
-    manager.appendCompaction(summary, preparation.firstKeptEntryId, preparation.tokensBefore, details, mode === 'jev');
+    manager.appendCompaction(summary, preparation.firstKeptEntryId, preparation.tokensBefore, details, mode === 'longfold');
     const after = context();
     const st = details.state;
     rows.push({ n: rows.length + 1, turn, mode, checkpoint: tokens(summary), pins: st ? st.pins.reduce((a, p) => a + tokens(p.text), 0) : null,
@@ -77,10 +77,10 @@ const out = {};
 for (const name of shapes) {
   const rows = await run(name);
   const rooms = rows.map(r => r.room).sort((a, b) => a - b);
-  out[name] = { compactions: rows.length, native: rows.filter(r => r.mode !== 'jev').length,
+  out[name] = { compactions: rows.length, native: rows.filter(r => r.mode !== 'longfold').length,
     checkpoint: { first: rows[0]?.checkpoint, max: Math.max(...rows.map(r => r.checkpoint)), last: rows.at(-1)?.checkpoint },
     roomMin: rooms[0], roomMedian: rooms[Math.floor(rooms.length / 2)], factsLast: rows.at(-1)?.factsInCheckpoint,
-    trajectory: rows.map(r => `${r.checkpoint}${r.mode === 'jev' ? '' : '*'}`).join(' '), rows };
+    trajectory: rows.map(r => `${r.checkpoint}${r.mode === 'longfold' ? '' : '*'}`).join(' '), rows };
   console.error(`${name}: ${rows.length} compactions, room min ${rooms[0]}, checkpoint max ${out[name].checkpoint.max}`);
 }
 console.log(JSON.stringify(out, null, 1));

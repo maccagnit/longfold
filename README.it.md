@@ -1,25 +1,39 @@
-# Pi Jev Compact
+# Longfold
 
-Pacchetto [Pi](https://github.com/earendil-works/pi) con due estensioni indipendenti:
+**Fold the context. Keep the thread.**
 
-- **`index.ts`, il compattatore Jev.** Al posto del riepilogo generato da Pi crea un checkpoint estrattivo e limitato. Le richieste dell'utente restano testuali, oppure diventano estratti etichettati se sono molto grandi. Conserva evidenze esatte selezionate e, facoltativamente, usa l'API [TypeSafe Jev](https://docs.typesafe.ai/introduction/quickstart) per decidere cosa tenere. La cronologia completa resta nel file di sessione di Pi; il modello può recuperarla con il tool `jev_recall`.
-- **`loop-guard.ts`, la protezione dai fallimenti ripetuti.** Blocca la 4ª chiamata identica dopo tre errori identici e offre `/loop-recover`. Facoltativamente rimuove dalla cronologia reinviata i vecchi blocchi `thinking` per i modelli indicati.
+Compattazione locale del contesto per agenti AI. [English](README.md)
 
-La modalità predefinita non fa chiamate generative: al massimo una richiesta Jev per compattazione, nessuna senza chiave. Versione inglese (di riferimento): [README.md](README.md).
+**Longfold per [Pi](https://github.com/earendil-works/pi)** permette di proseguire sessioni di programmazione molto lunghe. Nella modalità predefinita `fast` crea un checkpoint compatto a partire dai messaggi originali senza chiedere a un LLM di generare un riassunto. La cronologia completa resta nel file di sessione di Pi. L’agente può cercarla per testo o recuperare una voce precisa tramite ID.
+
+Il pacchetto `pi-longfold` comprende due estensioni indipendenti.
+
+- **Compattazione del contesto** (`index.ts`). Conserva richieste, vincoli e passaggi selezionati da messaggi e risultati degli strumenti. Le richieste molto lunghe diventano estratti contrassegnati. La selezione avviene in locale, salvo quando configuri [TypeSafe Jev](https://docs.typesafe.ai/introduction/quickstart), un servizio facoltativo che riceve al massimo una richiesta per compattazione.
+- **Protezioni per gli strumenti** (`loop-guard.ts`). Bloccano la quarta chiamata identica dopo tre errori identici e offrono `/loop-recover`. Puoi anche filtrare i vecchi blocchi `thinking` per modelli specifici.
 
 ## Installazione
 
-Richiede Node ≥ 22.19. Le versioni 0.3.x sono verificate su Pi 1.4.0; le versioni precedenti su 0.87.1 e 1.0.2.
+Richiede Node ≥ 22.19. Installa Longfold da GitHub.
 
 ```sh
-pi install git:github.com/maccagnit/pi-jev-compact        # oppure: pi install https://github.com/maccagnit/pi-jev-compact
-pi install git:github.com/maccagnit/pi-jev-compact@v0.3.0 # fissato a un tag
-pi install ./pi-jev-compact                             # da una copia locale (non viene copiata)
+pi install git:github.com/maccagnit/longfold
 ```
+
+Per usare direttamente una copia locale esegui `pi install ./longfold`. Per una sola esecuzione senza modificare le impostazioni usa `pi -e git:github.com/maccagnit/longfold`.
 
 Dopo l'installazione entrambe le estensioni sono attive. Si attivano/disattivano singolarmente con `pi config` (selezione + Spazio); nelle sessioni aperte serve `/reload`.
 
 **Un solo compattatore.** Disabilitare gli altri (ad esempio `pi-native.js` di `billion-context`) prima di attivare `index.ts`. L'estensione si disattiva se vede i tool `compress`/`decompress`/`acp_status`, ma non riconosce ogni possibile compattatore.
+
+### Aggiornamento da Pi Jev Compact
+
+Longfold è il nuovo nome dello stesso progetto. Mantieni attiva una sola copia. Se l’installazione è fissata a un tag Git, il tag conserva il codice originale. Per i comandi Longfold usa il ramo corrente.
+
+- Dopo `/reload` usa `/longfold status`. Il comando precedente `/jev-compact` resta disponibile come alias.
+- L’estensione legge `longfold.json` e usa `pi-jev-compact.json` solo se il nuovo file è assente. Entrambi i file restano invariati.
+- Le sessioni esistenti non richiedono conversioni. Lo strumento `jev_recall` e l’identificatore di formato `pi-jev-compact/v1` mantengono i nomi originali per compatibilità con i vecchi checkpoint. Il recupero funziona in locale anche senza chiave Jev.
+
+Per una copia Git esistente aggiorna il remote con `git remote set-url origin https://github.com/maccagnit/longfold.git`.
 
 ## Configurazione
 
@@ -38,11 +52,11 @@ Il file è la scelta più affidabile: funziona nel TUI, con `pi -p` e quando Pi 
 mkdir -p ~/.config/jev && (umask 077 && printf '%s' 'LA_TUA_CHIAVE' > ~/.config/jev/typesafe.key)
 ```
 
-`/jev-compact status` mostra l'origine della chiave (`jevKey`: `env`, `file`, `none`, `file_empty`, `file_unreadable`). Ogni checkpoint registra l'esito in `details.metrics.jev`: `ok`, `missing_key`, `timeout`, `unavailable` o `input_budget`. Senza chiave tutti gli estratti selezionati vengono conservati (modalità locale).
+`/longfold status` mostra l'origine della chiave (`jevKey`: `env`, `file`, `none`, `file_empty`, `file_unreadable`). Ogni checkpoint registra l'esito in `details.metrics.jev`: `ok`, `missing_key`, `timeout`, `unavailable` o `input_budget`. Senza chiave tutti gli estratti selezionati vengono conservati (modalità locale).
 
 ### File di configurazione
 
-Percorso: `<cartella agent di Pi>/pi-jev-compact.json`, di norma `~/.pi/agent/pi-jev-compact.json` (`PI_CODING_AGENT_DIR` lo sposta). Viene letto al caricamento dell'estensione: dopo una modifica usare `/reload`.
+Percorso: `<cartella agent di Pi>/longfold.json`, di norma `~/.pi/agent/longfold.json` (`PI_CODING_AGENT_DIR` lo sposta). Viene letto al caricamento dell'estensione: dopo una modifica usare `/reload`.
 
 ```json
 {
@@ -56,11 +70,11 @@ Percorso: `<cartella agent di Pi>/pi-jev-compact.json`, di norma `~/.pi/agent/pi
 | `typesafeApiKeyFile` | `~/.config/jev/typesafe.key` | File con la chiave TypeSafe, usato se `TYPESAFE_API_KEY` non è impostata. `~` viene espanso. Se il file predefinito manca si usa la modalità locale. |
 | `stripThinkingModels` | `[]` | Pattern `provider/model-id` (jolly `*`). Per questi modelli la protezione esclude i `thinking` precedenti dalla richiesta, senza modificare la sessione salvata. Ha aiutato un Qwen locale a uscire da un ciclo di 112 chiamate ([docs/INCIDENT-2026-10-04.md](docs/INCIDENT-2026-10-04.md)). |
 
-Un file malformato non impedisce l'avvio di Pi: si usano i default e `/jev-compact status` riporta `configError`.
+Un file malformato non impedisce l'avvio di Pi: si usano i default e `/longfold status` riporta `configError`.
 
 ### Protezioni facoltative per gli strumenti
 
-La protezione di base continua a fermare la quarta chiamata identica dopo tre errori uguali. Le tre opzioni in `pi-jev-compact.json` sono disattivate per impostazione predefinita. L’esempio richiede **la versione 0.3.4 o successiva**. Sostituisci i nomi di esempio con quelli esatti mostrati da Pi.
+La protezione di base continua a fermare la quarta chiamata identica dopo tre errori uguali. Le tre opzioni in `longfold.json` sono disattivate per impostazione predefinita. L’esempio usa le opzioni introdotte nella **versione 0.3.4**. Sostituisci i nomi di esempio con quelli esatti mostrati da Pi.
 
 ```json
 {
@@ -88,7 +102,7 @@ Con **pi-mcp-adapter**, `mcp` gestisce operazioni diverse. Sono considerate stat
 
 La regola `mcpError` riconosce i codici `tool_not_found`, `server_not_found` e `server_disabled` nei risultati strutturati dell’adattatore. Tiene conto dell’operazione, del nome richiesto e del server. Correggendo il nome o cambiando server si può riprovare. Con `mcpTool` puoi verificare un singolo campo di `args` dello strumento indicato, sia come oggetto sia come stringa JSON. I contenuti liberi e le chiamate annidate restano invariati.
 
-Le regole valgono nel turno corrente. Dopo una modifica al file esegui `/reload`. La sezione `guards` di `/jev-compact status` indica se il modello è incluso e quante regole sono configurate.
+Le regole valgono nel turno corrente. Dopo una modifica al file esegui `/reload`. La sezione `guards` di `/longfold status` indica se il modello è incluso e quante regole sono configurate.
 
 ### Impostazioni di compattazione di Pi
 
@@ -97,12 +111,12 @@ La compattazione ordinaria mantiene soglia e confine di Pi: compatta oltre `cont
 ## Comandi e tool
 
 ```text
-/jev-compact status    versione, modalità, origine della chiave, conflitti, metriche dell'ultimo checkpoint
-/jev-compact fast      default: checkpoint estrattivo, nessuna chiamata generativa
-/jev-compact summary   aggiunge una chiamata limitata di riepilogo al modello attivo (se fallisce torna a fast)
-/jev-compact off       restituisce la compattazione a Pi in questo processo (on la riattiva)
-/jev-compact init      recupero straordinario di una sessione già troppo grande (vedi sotto)
-/compact               comando normale di Pi; usa il checkpoint Jev quando attivo
+/longfold status       versione, modalità, origine della chiave, conflitti, metriche dell'ultimo checkpoint
+/longfold fast         default: checkpoint estrattivo, nessuna chiamata generativa
+/longfold summary      aggiunge una chiamata limitata di riepilogo al modello attivo (se fallisce torna a fast)
+/longfold off          restituisce la compattazione a Pi in questo processo (on la riattiva)
+/longfold init         recupero straordinario di una sessione già troppo grande (vedi sotto)
+/compact               comando normale di Pi; usa il checkpoint di Longfold quando attivo
 /loop-recover          riprende da prima di un ciclo di errori ripetuti, in una copia conservata
 ```
 
@@ -117,7 +131,7 @@ La compattazione ordinaria mantiene soglia e confine di Pi: compatta oltre `cont
 5. Il checkpoint punta a 2.400 token stimati (byte UTF-8 / 3, circa il 25% sopra i token reali per il codice). Può crescere per conservare intere le richieste dell'utente o un riepilogo precedente (al massimo circa 7,7k nel test di stress), ma deve sempre liberare ≥ 512 token e ≥ 30% del tratto sostituito.
 6. Se non si può costruire un checkpoint valido (per esempio troppo poco da recuperare) o l'estensione fallisce, nella stessa richiesta parte la compattazione nativa di Pi. Solo un'interruzione dell'utente annulla. Ogni passaggio al nativo viene salvato nella sessione come voce `pi-jev-compact-fallback` (non inviata al modello) con il motivo, perché in `pi -p` le notifiche non sono visibili.
 
-### `/jev-compact init`
+### `/longfold init`
 
 Recupero straordinario per una sessione già troppo grande. Due passaggi locali, senza chiamate API, costruiscono un checkpoint di frammenti puntando al 45% della finestra. Il risultato viene scritto in una **copia** della sessione, su cui Pi si sposta; l'originale resta in `/resume`. Richiede una sessione salvata, un agente inattivo e un modello con finestra nota. Usa la funzione interna `prepareCompaction` di Pi (`dist/core/compaction/compaction.js`), che non è API pubblica: una versione futura di Pi potrebbe rompere `init` senza toccare la compattazione ordinaria.
 
@@ -127,7 +141,7 @@ Recupero straordinario per una sessione già troppo grande. Due passaggi locali,
 - Dettagli non marcati di vecchie richieste possono uscire dal checkpoint quando si raggiunge il limite di 6.000 token; restano recuperabili con `jev_recall`.
 - La modalità `summary` non ha mai prodotto un riepilogo accettato da un Qwen locale entro 20 s. Conviene `fast`, salvo modelli veloci.
 - Eliminare il file di sessione elimina gli originali recuperabili. Nelle sessioni `--no-session` restano solo in memoria.
-- I test offline della versione 0.3.4 sono stati eseguiti su macOS con Pi 1.12.0 e Windows con Pi 1.5.2. Linux resta da verificare.
+- Prima della rinomina la serie 0.3.x è stata verificata su Pi 1.4.0 e le versioni precedenti su Pi 0.87.1 e 1.0.2. I test offline della versione 0.3.4 sono stati eseguiti su macOS con Pi 1.12.0 e Windows con Pi 1.5.2. Linux resta da verificare.
 
 ## Sviluppo
 

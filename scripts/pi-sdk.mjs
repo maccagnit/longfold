@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 export const piRoot = process.env.PI_PACKAGE_DIR || join(execFileSync('npm', ['root', '-g'], {encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim(), '@earendil-works/pi-coding-agent');
-// Tests never see this machine's pi-jev-compact.json or ~/.config/jev/typesafe.key: a key would make
+// Tests never see this machine's longfold.json or ~/.config/jev/typesafe.key: a key would make
 // them call Jev. HOME moves only after npm has located Pi (npm's prefix may come from ~/.npmrc).
-const agentDir = mkdtempSync(join(tmpdir(), 'pi-jev-agent-'));
+const agentDir = mkdtempSync(join(tmpdir(), 'longfold-agent-'));
 process.env.PI_CODING_AGENT_DIR = agentDir;
 process.env.HOME = agentDir;
 if (process.platform === 'win32') process.env.USERPROFILE = agentDir;

@@ -19,7 +19,7 @@ const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0
 let session;
 try {
   process.env.PI_CODING_AGENT_DIR = dir;
-  await writeFile(join(dir, "pi-jev-compact.json"), JSON.stringify(config));
+  await writeFile(join(dir, "longfold.json"), JSON.stringify(config));
   const runtime = await sdk.ModelRuntime.create({ authPath: join(dir, "auth.json"), modelsPath: null,
     modelsStorePath: join(dir, "models.json"), refreshOnCreate: false });
   runtime.registerProvider(provider, { api: "openai-completions", baseUrl: "http://127.0.0.1:1", apiKey: "fixture",
@@ -66,7 +66,7 @@ try {
   const repeat = (n, tool) => Array.from({ length: n }, () => ({ ...tool }));
   for (const id of ["first", "control", "second"]) {
     await session.setModel(runtime.getModel(provider, id));
-    await session.prompt("/jev-compact status");
+    await session.prompt("/longfold status");
     const guarded = id !== "control";
     const status = JSON.parse(notices.at(-1));
     assert.deepEqual(status.guards, { modelAllowed: guarded, staticReadTools: 1, permanentErrors: 1, parameterGuard: 2 });
