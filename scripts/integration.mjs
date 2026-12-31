@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { sdk, ai, piRoot } from './pi-sdk.mjs';
-import { recall, MARKER } from '../compact.ts';
+import { MARKER } from '../compact.ts';
 
 const { SessionManager, SettingsManager, DefaultResourceLoader, ModelRuntime, createAgentSession, estimateTokens } = sdk;
 const dir = await mkdtemp(join(tmpdir(), 'longfold-test-'));
@@ -49,10 +49,20 @@ try {
   const created=await createAgentSession({cwd:dir,agentDir:dir,modelRuntime:runtime,model,sessionManager:manager,settingsManager:settings,resourceLoader:loader});
   session=created.session;assert.deepEqual(created.extensionsResult.errors,[]);
   await session.bindExtensions({mode:'json',onError:e=>{throw Error(JSON.stringify(e))}});
-  assert(created.extensionsResult.extensions.some(e=>e.tools.has('jev_recall')));
+  const compactor=created.extensionsResult.extensions.find(e=>e.commands.has('longfold'));
+  assert.deepEqual([...compactor.commands.keys()],['longfold']);
+  assert.deepEqual([...compactor.tools.keys()],['longfold_recall']);
+  const tool=compactor.tools.get('longfold_recall').definition;
+  assert.deepEqual(tool.parameters.properties.order.enum,['newest','oldest']);
+  async function recall(sessionManager,params) {
+    const reply=await tool.execute(randomUUID(),params,undefined,undefined,{sessionManager});
+    return JSON.parse(reply.content[0].text);
+  }
   const before=sdk.buildSessionContext(manager.getBranch()).messages.reduce((s,m)=>s+estimateTokens(m),0);
   const result=await session.compact();
+  assert.equal(MARKER,'longfold/v1');
   assert.equal(result.details.engine,MARKER);assert.equal(calls,0);
+  assert.match(result.summary,/longfold_recall/);
   assert.equal(result.details.metrics.mode,'extractive');
   assert(result.summary.includes('ACCOUNT_0017'));assert(!result.summary.includes('OMITTED_POISON'));
   const after=sdk.buildSessionContext(manager.getBranch()).messages.reduce((s,m)=>s+estimateTokens(m),0);
@@ -67,16 +77,37 @@ try {
   }
   checkPairs();
   appendBatch(12,'Also preserve INVOICE_991.');
-  // The legacy alias must control the same compactor as /longfold.
   await session.prompt('/longfold off');
-  await session.prompt('/jev-compact summary');
+  await session.prompt('/longfold summary');
   const second=await session.compact();assert.equal(calls,1);
   assert(second.summary.includes('ACCOUNT_0017'));assert(second.summary.includes('INVOICE_991'));checkPairs();
-  const found=recall(manager.getBranch(),{query:'END_SENTINEL_3'});assert(found.total>=1);
+  const found=await recall(manager,{query:'END_SENTINEL_3'});assert(found.total>=1);
   // Reload from the real persisted JSONL, recover an entry across both compactions.
   const restored=SessionManager.open(manager.getSessionFile());
-  const recovered=recall(restored.getBranch(),{id:found.matches[0].id});assert.equal(recovered.id,found.matches[0].id);
+  const recovered=await recall(restored,{id:found.matches[0].id});assert.equal(recovered.id,found.matches[0].id);
+  assert.equal(recovered.text,JSON.stringify(restored.getEntry(recovered.id)).slice(0,4000));
   assert(restored.getBranch().filter(e=>e.type==='compaction').length===2);
+  // Exercise the tool against a copy of the reopened branch.
+  const history=SessionManager.inMemory(dir,undefined,[restored.getHeader(),...restored.getEntries()]);
+  for(const content of ['Gate review 1','Gate review 2'])
+    history.appendMessage({role:'user',content,timestamp:Date.now()});
+  const question=history.appendMessage({role:'user',content:'What is the current status of the gate review?',timestamp:Date.now()});
+  const page=await recall(history,{query:'Gate review'});
+  assert.equal(page.total,2);
+  assert.equal(page.matches[0].excerpt,'Gate review 2');
+  assert.equal((await recall(history,{query:'Gate review',order:'oldest'})).matches[0].excerpt,'Gate review 1');
+  assert.equal((await recall(history,{id:question})).text,JSON.stringify(history.getEntry(question)));
+  history.appendMessage(assistant([{type:'text',text:'Done.'}]));
+  history.appendMessage({role:'user',content:'What did I ask earlier?',timestamp:Date.now()});
+  assert.equal((await recall(history,{query:'Gate review',order:'newest'})).matches[0].id,question);
+  for(let n=1;n<=10;n++) history.appendMessage({role:'user',content:'Service limit '+n,timestamp:Date.now()});
+  history.appendMessage({role:'user',content:'Compare the initial and current service limit.',timestamp:Date.now()});
+  const comparison=await recall(history,{query:'service limit'});
+  assert.equal(comparison.matches[0].excerpt,'Service limit 1');
+  assert.equal(comparison.latestMatch.excerpt,'Service limit 10');
+  const next=await recall(history,{query:'service limit',offset:comparison.nextOffset});
+  assert.equal(next.matches.at(-1).id,comparison.latestMatch.id);
+  assert.equal(next.latestMatch,undefined);
   // A custom budget refusal must fall through to Pi, not cancel compaction.
   session.dispose();
   const fallbackManager=SessionManager.create(dir,dir);
@@ -92,12 +123,12 @@ try {
   assert(nativeResult.summary);assert.notEqual(nativeResult.details.engine,MARKER);assert.equal(calls,2);
   assert.equal(fallbackManager.getBranch().filter(e=>e.type==='compaction').length,1);
   // The fall-through is recorded in the session (notices are invisible in print/json mode).
-  const record=fallbackManager.getBranch().find(e=>e.type==='custom'&&e.customType==='pi-jev-compact-fallback');
-  assert.deepEqual(record?.data,{version:JSON.parse(await readFile(resolve('package.json'),'utf8')).version,reason:'too_little_to_reclaim',jevKey:'none'});
+  const record=fallbackManager.getBranch().find(e=>e.type==='custom'&&e.customType==='longfold-fallback');
+  assert.deepEqual(record?.data,{version:JSON.parse(await readFile(resolve('package.json'),'utf8')).version,reason:'too_little_to_reclaim',selectorKey:'none'});
   // Pi <1.4 passed the model maxTokens to native summaries; 1.4 leaves it to the provider.
   assert.equal(outputLimits[0],1000);assert([4096,undefined].includes(outputLimits[1]));
   // Only a user's actual abort cancels the host; ordinary exceptions fall through.
-  const extension=fallbackSession.extensionsResult.extensions.find(e=>e.tools.has('jev_recall'));
+  const extension=fallbackSession.extensionsResult.extensions.find(e=>e.tools.has('longfold_recall'));
   const hook=extension.handlers.get('session_before_compact')[0];
   const brokenContext={ui:{notify(){}},sessionManager:{buildSessionProjection(){throw Error('fixture failure')}}};
   assert.equal(await hook({signal:new AbortController().signal},brokenContext),undefined);

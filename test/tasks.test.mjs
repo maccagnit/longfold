@@ -83,7 +83,7 @@ test("A tool report never starts a task or advances a different scoped identifie
 
 test("Claims, readbacks, missing flags, contradictory outcomes, questions and quoted text earn no priority", async () => {
   const pending = "Task R-2 is pending.", done = "Task R-2 is complete.";
-  const c = await cut([user(pending), claim(done), tool(done, true), tool(done, false, "read"), tool(done, false, "jev_recall"),
+  const c = await cut([user(pending), claim(done), tool(done, true), tool(done, false, "read"), tool(done, false, "longfold_recall"),
     { role: "toolResult", content: done, toolName: "verify" }, { role: "custom", content: done },
     { role: "branchSummary", content: done }, user("If task R-2 is complete."),
     tool(done, false, "mcp"), tool(done, false, "read_file"), tool("Error: " + done),
@@ -356,8 +356,8 @@ test("Local reports never expand the selector request or restore an archived can
     return { stopReason: "aborted" };
   };
   const { compaction } = await compact(e, { activeGoal, key: "fake", fetchImpl, summarize });
-  assert.equal(compaction.details.metrics.jev, "ok");
-  assert.equal(compaction.details.metrics.jevRequests, 1);
+  assert.equal(compaction.details.metrics.selector, "ok");
+  assert.equal(compaction.details.metrics.selectorRequests, 1);
   assert.ok(compaction.details.metrics.checkpointEstimate > 2400);
   assert.ok(prompt.includes(results.at(-2).content));
   assert.ok(!prompt.includes(results[0].content) && !prompt.includes(archived));

@@ -8,6 +8,16 @@
     "goes", "has", "have", "keep", "must", "new", "now", "only", "please", "should",
     "use", "uses", "will"
   ],
+  "recallRecent": [
+    "current", "currently", "latest", "most recent", "most recently", "now"
+  ],
+  "recallStatus": ["status of", "state of"],
+  "recallOriginal": [
+    "original", "originally", "initial", "initially", "earliest", "oldest", "at the start"
+  ],
+  "recallHistory": [
+    "first", "previous", "previously", "chronological", "chronologically", "timeline", "what was"
+  ],
   "taskLead": ["the", "task", "ticket"],
   "taskLink": ["is", "is still"],
   "taskOpen": ["pending", "in progress", "reopened"],

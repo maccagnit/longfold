@@ -16,11 +16,13 @@ Il pacchetto `pi-longfold` comprende due estensioni indipendenti.
 - **Compattazione del contesto** (`index.ts`). Conserva richieste, vincoli e passaggi selezionati da messaggi e risultati degli strumenti. Le richieste molto lunghe diventano estratti contrassegnati. La selezione avviene in locale, salvo quando configuri [TypeSafe Jev](https://docs.typesafe.ai/introduction/quickstart), un servizio facoltativo che riceve al massimo una richiesta per compattazione.
 - **Protezioni per gli strumenti** (`loop-guard.ts`). Bloccano la quarta chiamata identica dopo tre errori identici e offrono `/loop-recover`. Puoi anche filtrare i vecchi blocchi `thinking` per modelli specifici.
 
-**Novità della 0.3.5** — I checkpoint possono conservare gli aggiornamenti di otto attività identificate per nome, incluse quelle completate, bloccate e riaperte. Ogni aggiornamento rimanda alla fonte. Hanno priorità anche le brevi modifiche alle istruzioni importanti. Vedi [aggiornamenti delle attività](#aggiornamenti-delle-attività) e [benchmark su 40 compattazioni](bench/memory/README.md). [Registro delle modifiche](CHANGELOG.md)
+**Novità della 0.4.1** — Se chiedi insieme il valore originale e quello attuale, `longfold_recall` può mostrare già sulla prima pagina il primo e l’ultimo risultato. Esclude la domanda in corso e mantiene ricercabili quelle precedenti. Vedi [ricerca nella cronologia](#ricerca-nella-cronologia) e [istruzioni di aggiornamento](#aggiornare-uninstallazione-esistente).
+
+I checkpoint conservano anche gli [aggiornamenti di un massimo di otto attività](#aggiornamenti-delle-attività), incluse quelle completate, bloccate e riaperte. Vedi [benchmark su 40 compattazioni](bench/memory/README.md) e [registro delle modifiche](CHANGELOG.md).
 
 ## Installazione
 
-Richiede Node ≥ 22.19. La versione 0.3.5 è stata verificata con Pi 1.12.0 su macOS.
+Richiede Node ≥ 22.19. La versione 0.4.1 è stata verificata con Pi 1.12.0 su macOS.
 
 ```sh
 pi install git:github.com/maccagnit/longfold
@@ -32,13 +34,15 @@ Dopo l'installazione entrambe le estensioni sono attive. Si attivano/disattivano
 
 **Un solo compattatore.** Disabilitare gli altri (ad esempio `pi-native.js` di `billion-context`) prima di attivare `index.ts`. L'estensione si disattiva se vede i tool `compress`/`decompress`/`acp_status`, ma non riconosce ogni possibile compattatore.
 
-### Aggiornamento da Pi Jev Compact
+### Aggiornare un’installazione esistente
 
-Longfold è il nuovo nome dello stesso progetto. Mantieni attiva una sola copia. Se l’installazione è fissata a un tag Git, il tag conserva il codice originale. Per i comandi Longfold usa il ramo corrente.
+Mantieni attiva una sola copia di Longfold. Disabilita il pacchetto precedente prima di attivare il nuovo. I vecchi tag Git conservano i comandi originali.
 
-- Dopo `/reload` usa `/longfold status`. Il comando precedente `/jev-compact` resta disponibile come alias.
-- L’estensione legge `longfold.json` e usa `pi-jev-compact.json` solo se il nuovo file è assente. Entrambi i file restano invariati.
-- Le sessioni esistenti non richiedono conversioni. Lo strumento `jev_recall` e l’identificatore di formato `pi-jev-compact/v1` mantengono i nomi originali per compatibilità con i vecchi checkpoint. Il recupero funziona in locale anche senza chiave Jev.
+- Rinomina il file delle impostazioni dell’estensione in `longfold.json` nella cartella agent di Pi. Sostituisci il nome del vecchio strumento con `longfold_recall` negli elenchi degli strumenti consentiti, nei prompt e nelle eventuali regole di `staticReadTools`, `permanentErrors` e `parameterGuard`. Il vecchio file e gli alias dei comandi non vengono più usati.
+- Lascia la chiave facoltativa di TypeSafe nella sua posizione attuale. Se hai disabilitato il selettore con `"typesafeApiKeyFile": ""`, copia questa impostazione prima di ricaricare. La variabile d’ambiente `TYPESAFE_API_KEY` mantiene la precedenza.
+- Esegui `/reload` e poi `/longfold status`. Controlla il numero di regole attive e `selectorKey` prima di continuare.
+- I nuovi checkpoint usano `longfold/v1`. Le sessioni esistenti restano intatte. Il testo di un vecchio checkpoint viene trattato come riepilogo precedente, quindi può essere necessario ricostruire lo stato strutturato delle attività. Usa `longfold_recall` per cercare i messaggi originali o leggerli tramite ID, anche se un vecchio checkpoint suggerisce un altro strumento.
+- Se un checkpoint identifica il vecchio strumento, la ricerca esclude le sue chiamate e risposte. Puoi comunque leggerle per ID. Senza un checkpoint che le identifichi, anche queste copie possono comparire nei risultati.
 
 Per una copia Git esistente aggiorna il remote con `git remote set-url origin https://github.com/maccagnit/longfold.git`.
 
@@ -59,7 +63,7 @@ Il file è la scelta più affidabile: funziona nel TUI, con `pi -p` e quando Pi 
 mkdir -p ~/.config/jev && (umask 077 && printf '%s' 'LA_TUA_CHIAVE' > ~/.config/jev/typesafe.key)
 ```
 
-`/longfold status` mostra l'origine della chiave (`jevKey`: `env`, `file`, `none`, `file_empty`, `file_unreadable`). Ogni checkpoint registra l'esito in `details.metrics.jev`: `ok`, `missing_key`, `timeout`, `unavailable` o `input_budget`. Senza chiave tutti gli estratti selezionati vengono conservati (modalità locale).
+`/longfold status` mostra l'origine della chiave (`selectorKey`: `env`, `file`, `none`, `file_empty`, `file_unreadable`). Ogni checkpoint registra l'esito in `details.metrics.selector`: `ok`, `missing_key`, `timeout`, `unavailable` o `input_budget`. Senza chiave tutti gli estratti selezionati vengono conservati (modalità locale).
 
 ### File di configurazione
 
@@ -86,7 +90,7 @@ La protezione di base continua a fermare la quarta chiamata identica dopo tre er
 ```json
 {
   "guardModels": ["local/first", "remote/second"],
-  "staticReadTools": ["read_snapshot", "mcp", "jev_recall"],
+  "staticReadTools": ["read_snapshot", "mcp", "longfold_recall"],
   "permanentErrors": [
     { "tool": "mcp", "mcpError": "tool_not_found", "maxFailures": 2 },
     { "tool": "preview_patch", "message": "Snapshot expired", "scope": ["snapshotId"], "maxFailures": 2 }
@@ -105,7 +109,7 @@ La protezione di base continua a fermare la quarta chiamata identica dopo tre er
 
 `guardModels` seleziona le coppie esatte `provider/id-modello` per queste tre protezioni a ogni chiamata. Se la chiave manca, le regole configurate valgono per tutti i modelli. Una lista vuota le spegne. La protezione di base e `stripThinkingModels` restano indipendenti.
 
-Con **pi-mcp-adapter**, `mcp` gestisce operazioni diverse. Sono considerate statiche solo le richieste riuscite di tipo `describe` e `instructions`. Le esecuzioni, le ricerche e i controlli di stato possono ripetersi. Per `jev_recall` conta solo la lettura di un messaggio tramite ID. Prima di tornare alla 0.3.3 rimuovi `mcp` da `staticReadTools`, perché la vecchia versione tratta l’intero gateway come un singolo strumento.
+Con **pi-mcp-adapter**, `mcp` gestisce operazioni diverse. Sono considerate statiche solo le richieste riuscite di tipo `describe` e `instructions`. Le esecuzioni, le ricerche e i controlli di stato possono ripetersi. Per `longfold_recall` conta solo la lettura di un messaggio tramite ID. Prima di tornare alla 0.3.3 rimuovi `mcp` da `staticReadTools`, perché la vecchia versione tratta l’intero gateway come un singolo strumento.
 
 La regola `mcpError` riconosce i codici `tool_not_found`, `server_not_found` e `server_disabled` nei risultati strutturati dell’adattatore. Tiene conto dell’operazione, del nome richiesto e del server. Correggendo il nome o cambiando server si può riprovare. Con `mcpTool` puoi verificare un singolo campo di `args` dello strumento indicato, sia come oggetto sia come stringa JSON. I contenuti liberi e le chiamate annidate restano invariati.
 
@@ -127,20 +131,28 @@ La compattazione ordinaria mantiene soglia e confine di Pi: compatta oltre `cont
 /loop-recover          riprende da prima di un ciclo di errori ripetuti, in una copia conservata
 ```
 
-`jev_recall` accetta `query` (ricerca senza distinzione tra maiuscole e minuscole, 6 risultati per pagina) oppure `id` (l'elemento originale in pagine da 4.000 caratteri). Per continuare passa `nextOffset` come `offset`. Lavora sul ramo corrente, anche dopo la riapertura della sessione.
+### Ricerca nella cronologia
 
-I risultati seguono l'ordine del ramo, dal più vecchio al più recente. Una frase esatta può apparire insieme a messaggi dell'utente che contengono tutte le parole su una riga di massimo 300 caratteri. Ad esempio, “registro fatture” trova anche “fatture del registro”. Nei risultati misti (`match: "mixed"`) ogni voce indica `phrase` o `all_terms`. In assenza della frase esatta la ricerca per termini resta estesa anche agli altri ruoli. Servono almeno due termini distinti di almeno due caratteri.
+`longfold_recall` accetta `query` (ricerca senza distinzione tra maiuscole e minuscole, 6 risultati per pagina) oppure `id` (l'elemento originale in pagine da 4.000 caratteri). Per continuare passa `nextOffset` come `offset`. Lavora sul ramo corrente, anche dopo la riapertura della sessione.
+
+La ricerca usa la domanda in corso per scegliere l’ordine e la esclude dai risultati per argomento. Puoi leggerla subito per ID o cercarla per testo a turno concluso. Le domande precedenti restano ricercabili anche se hanno lo stesso testo.
+
+- **Stato attuale.** Quando riconosce una richiesta sullo stato attuale, la ricerca parte dal risultato più recente. Per le domande storiche, ambigue o senza indicazioni temporali parte dal più vecchio.
+- **Valore originale e attuale.** Se chiedi “Qual era il limite iniziale del servizio e qual è quello attuale?”, cerca `limite del servizio`. Oltre i sei risultati, la prima pagina mostra anche l’ultima corrispondenza in `latestMatch`. Se parti dal più recente, mostra la prima in `earliestMatch`. L’estratto include ID e ruolo della fonte. Può trattarsi di una domanda o di un’affermazione superata, quindi verifica la fonte prima di considerarla una decisione.
+- **Pagine.** Imposta `order: "newest"` oppure `order: "oldest"` per scegliere l’ordine. Mantieni invariati la ricerca e l’ordine tra le pagine. L’estratto aggiuntivo lascia invariati `matches`, `total` e `nextOffset`. Il messaggio compare anche nella pagina prevista. Se arrivano nuove corrispondenze, riparti da 0.
+
+Una frase esatta può apparire insieme a messaggi dell'utente che contengono tutte le parole su una riga di massimo 300 caratteri. Ad esempio, “registro fatture” trova anche “fatture del registro”. Nei risultati misti (`match: "mixed"`) ogni voce indica `phrase` o `all_terms`. In assenza della frase esatta la ricerca per termini resta estesa anche agli altri ruoli. Servono almeno due termini distinti di almeno due caratteri.
 
 Se i risultati misti occupano più pagine, la prima include `firstPhraseId` e `lastRelatedId`. Permettono di leggere direttamente la prima occorrenza esatta e l'ultimo messaggio dell’utente trovato per termini. Prima di affidarti a una decisione passata, controlla il contenuto, il ruolo e i risultati successivi.
 
 ## Come funziona una compattazione
 
 1. L'hook `session_before_compact` di Pi fornisce i messaggi da sostituire e il confine. Il confine lo sceglie Pi, quindi le chiamate ai tool restano insieme ai loro risultati.
-2. Le richieste dell'utente restano testuali, dalla più vecchia alla più recente, fino a 6.000 token stimati. Oltre questo limite hanno priorità le righe marcate, come NOTA, CORREZIONE e VINCOLO, a partire dalle più recenti. Fino a 600 token dello spazio residuo possono andare a brevi aggiornamenti sugli stessi argomenti. Le richieste più recenti ricevono quindi le prime e ultime righe o il testo completo. Ogni estratto riporta l'ID dell'originale. Le richieste omesse restano recuperabili con `jev_recall`. Questo passaggio è locale anche con la chiave Jev.
+2. Le richieste dell'utente restano testuali, dalla più vecchia alla più recente, fino a 6.000 token stimati. Oltre questo limite hanno priorità le righe marcate, come NOTA, CORREZIONE e VINCOLO, a partire dalle più recenti. Fino a 600 token dello spazio residuo possono andare a brevi aggiornamenti sugli stessi argomenti. Le richieste più recenti ricevono quindi le prime e ultime righe o il testo completo. Ogni estratto riporta l'ID dell'originale. Le richieste omesse restano recuperabili con `longfold_recall`. Questo passaggio è locale anche con la chiave Jev.
 3. Il compattatore sceglie localmente fino a 8 estratti candidati (righe complete, ≤ 800 caratteri) tra materiale recente, corrispondenze con la richiesta corrente, aggiornamenti delle attività, errori e decisioni.
 4. Con la chiave, Jev classifica ogni candidato come KEEP / SUMMARIZE / ARCHIVE / UNCERTAIN. ARCHIVE si applica solo con probabilità ≥ 0,9. Vengono inviati solo la richiesta corrente abbreviata e gli estratti candidati, dopo una redazione di credenziali comuni (chiavi PEM, bearer/basic, assegnazioni `key/token/password/secret` anche in JSON, `sk-`/`ts_`, chiavi AWS, GitHub, Slack, Google, JWT, credenziali negli URL). Non è una garanzia DLP.
 5. Il checkpoint punta a 2.400 token stimati (byte UTF-8 / 3, circa il 25% sopra i token reali per il codice). In modalità estrattiva può usare fino a 600 token in più per le segnalazioni correnti delle attività. Una regola separata permette di conservare intere le richieste dell'utente o un riepilogo precedente (al massimo circa 7,7k nel test di stress). I due margini non si sommano. Ogni checkpoint deve liberare ≥ 512 token e ≥ 30% del tratto sostituito.
-6. Se non si può costruire un checkpoint valido (per esempio troppo poco da recuperare) o l'estensione fallisce, nella stessa richiesta parte la compattazione nativa di Pi. Solo un'interruzione dell'utente annulla. Ogni passaggio al nativo viene salvato nella sessione come voce `pi-jev-compact-fallback` (non inviata al modello) con il motivo, perché in `pi -p` le notifiche non sono visibili.
+6. Se non si può costruire un checkpoint valido (per esempio troppo poco da recuperare) o l'estensione fallisce, nella stessa richiesta parte la compattazione nativa di Pi. Solo un'interruzione dell'utente annulla. Ogni passaggio al nativo viene salvato nella sessione come voce `longfold-fallback` (non inviata al modello) con il motivo, perché in `pi -p` le notifiche non sono visibili.
 
 ### Come vengono scelti gli aggiornamenti
 
@@ -152,9 +164,9 @@ La somiglianza del testo è un indizio. Può sfuggire una parafrasi o essere sel
 
 Una breve frase dell'utente come «Il report vendite è in attesa», «OPS-42: bloccato» o «Riapri il report vendite» può introdurre un'attività. Il compattatore segue fino a otto argomenti nel tratto corrente e nel checkpoint compatibile precedente. Conserva testo, ruolo e ID originali. Una dichiarazione dell'assistente da sola non cambia lo stato.
 
-Uno strumento può aggiornare un argomento già noto quando il testo e l'esito della chiamata concordano. Il compattatore esclude le letture e le ricerche più comuni e i risultati di `jev_recall`. Per un gateway MCP verifica l'operazione nella chiamata corrispondente. Una patch completata può riguardare solo una parte del lavoro.
+Uno strumento può aggiornare un argomento già noto quando il testo e l'esito della chiamata concordano. Il compattatore esclude le letture e le ricerche più comuni e i risultati di `longfold_recall`. Per un gateway MCP verifica l'operazione nella chiamata corrispondente. Una patch completata può riguardare solo una parte del lavoro.
 
-Se un messaggio breve cita un unico argomento noto senza chiarire cosa è cambiato, il checkpoint può mostrare sia la segnalazione precedente sia l'ultima menzione. L'ID indicato permette di verificare la fonte con `jev_recall`. Le etichette descrivono l'ultima corrispondenza riconosciuta. Lo stato effettivo del progetto va verificato.
+Se un messaggio breve cita un unico argomento noto senza chiarire cosa è cambiato, il checkpoint può mostrare sia la segnalazione precedente sia l'ultima menzione. L'ID indicato permette di verificare la fonte con `longfold_recall`. Le etichette descrivono l'ultima corrispondenza riconosciuta. Lo stato effettivo del progetto va verificato.
 
 La regola diretta considera una riga di massimo 240 caratteri. Anche una richiesta più lunga può essere associata a una segnalazione esistente se nella frase iniziale indica l'attività e uno stato o una riapertura. Una domanda che chiede di riaprire un'attività conta solo come messaggio collegato. Per ricevere questa priorità, la richiesta completa deve rientrare in 600 token stimati e il risultato dello strumento in 150. Log lunghi, pronomi e parafrasi possono sfuggire.
 
@@ -171,7 +183,7 @@ Recupero straordinario per una sessione già troppo grande. Due passaggi locali,
 ## Limiti noti
 
 - Un checkpoint estrattivo perde contesto attivo. Gli originali sono recuperabili, ma il modello deve richiederli.
-- Dettagli non marcati di vecchie richieste possono uscire dal checkpoint quando si raggiunge il limite di 6.000 token; restano recuperabili con `jev_recall`.
+- Dettagli non marcati di vecchie richieste possono uscire dal checkpoint quando si raggiunge il limite di 6.000 token; restano recuperabili con `longfold_recall`.
 - La modalità `summary` non ha mai prodotto un riepilogo accettato da un Qwen locale entro 20 s. Conviene `fast`, salvo modelli veloci.
 - Eliminare il file di sessione elimina gli originali recuperabili. Nelle sessioni `--no-session` restano solo in memoria.
 - L'ultima verifica su Windows riguarda la versione 0.3.4 con Pi 1.5.2. Linux resta da verificare.

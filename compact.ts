@@ -1,11 +1,10 @@
 import { createHash } from "node:crypto";
-import { MARKED, SALIENT, TOPIC_SKIP, EXCERPT_HINT, CANDIDATE_HINT, TASK } from "./languages/index.ts";
-import { select } from "./jev.ts";
+import { MARKED, SALIENT, TOPIC_SKIP, EXCERPT_HINT, CANDIDATE_HINT, TASK, recallIntent } from "./languages/index.ts";
+import { select } from "./selector.ts";
 import { mcpTarget } from "./mcp-scope.ts";
 
 export const LIMITS = Object.freeze({ checkpointTokens: 2400, taskHeadroomTokens: 600, pinTokens: 6000, filesShown: 40, pinTokensEach: 600, pinTokensMin: 150, inputTokens: 6000, outputTokens: 1000, minSavedTokens: 512, summaryTimeoutMs: 20000 });
-// Keep the persisted format readable across the Longfold rename in both directions.
-export const MARKER = "pi-jev-compact/v1";
+export const MARKER = "longfold/v1";
 const MAX_TASKS = 8;
 // Deliberately conservative and deterministic; telemetry labels these as estimates.
 const tokensForBytes = bytes => Math.ceil(bytes / 3);
@@ -29,7 +28,7 @@ function excerptPin(pin, max, context) {
   const lines = pin.text.split("\n").slice(pin.excerpt ? 1 : 0).flatMap(l => l.length <= 400 ? [l] : l.split(/(?<=[.!?;])\s+/))
     .map((text, i) => ({ text, i })).filter(l => l.text.trim() && l.text.length <= 400);
   const size = pin.size ?? tokens(pin.text);
-  const header = `[excerpt of user request ${pin.ref ?? "from an earlier checkpoint"}, ~${size} tokens; full text: jev_recall id]`;
+  const header = `[excerpt of user request ${pin.ref ?? "from an earlier checkpoint"}, ~${size} tokens; full: longfold_recall id]`;
   // Marked lines first: the larger version must never lose what the minimal one kept.
   const ranked = context ? [...lines.filter(l => MARKED.test(l.text)), ...lines.slice(0, 2), ...lines.slice(-2), ...lines.filter(l => SALIENT.test(l.text))]
     : lines.filter(l => MARKED.test(l.text));
@@ -111,7 +110,7 @@ export function boundPins(pins) {
   }
   const omitted = pins.reduce((n, p) => n + (p.omitted ?? 0), 0) + sources.length - out.size;
   const kept = [...out.keys()].sort((a, b) => a - b).map(i => out.get(i));
-  return omitted ? [{ text: `[${omitted} older user request(s) omitted. Use jev_recall to check for later corrections.]`, omitted }, ...kept] : kept;
+  return omitted ? [{ text: `[${omitted} older user request(s) omitted. Use longfold_recall for any later corrections.]`, omitted }, ...kept] : kept;
 }
 const bareQuote = c => `[${c.ref}; ${c.role}]\n${c.text}`;
 function renderQuote(c) {
@@ -122,7 +121,7 @@ function renderQuote(c) {
 }
 const renderPin = p => p.task ? renderQuote(p) : p.text;
 function checkpoint(pins, body, files = "", labels = true) {
-  return `Session checkpoint. Earlier raw messages remain in Pi's session. Use jev_recall to verify missing details; excerpts are incomplete evidence.\n\nUser requests (verbatim unless labelled as an excerpt; historical; later requests take precedence):\n${pins.map(labels ? renderPin : p => p.text).join("\n\n---\n\n")}\n\n${body}${files}`;
+  return `Session checkpoint. Raw messages remain in this Pi session. Use longfold_recall to verify missing details; excerpts are incomplete evidence.\n\nUser requests (verbatim unless labelled as an excerpt; historical; later requests take precedence):\n${pins.map(labels ? renderPin : p => p.text).join("\n\n---\n\n")}\n\n${body}${files}`;
 }
 function previousEntry(event) {
   const latest = event.branchEntries.findLast(e => e.type === "compaction");
@@ -449,7 +448,7 @@ export async function compact(event, { summarize, key, fetchImpl, activeGoal, no
     tokensBefore: event.preparation.tokensBefore, usage,
     details: { engine: MARKER, readFiles: plan.readFiles, modifiedFiles: plan.modifiedFiles,
       state: { pins: plan.pins, brief: result.brief, evidence: result.evidence },
-      metrics: { mode: result.mode, jev: decision.status, pins: plan.pins === verbatimPins ? "verbatim" : "bounded", jevRequests: decision.requests, jevInputTokens: decision.inputTokens,
+      metrics: { mode: result.mode, selector: decision.status, pins: plan.pins === verbatimPins ? "verbatim" : "bounded", selectorRequests: decision.requests, selectorInputTokens: decision.inputTokens,
         summary: summaryStatus, summaryInputEstimate: tokens(prompt), checkpointEstimate: after,
         checkpointTarget: LIMITS.checkpointTokens, checkpointBudget: result.budget ?? LIMITS.checkpointTokens,
         adaptiveBudget: after > LIMITS.checkpointTokens,
@@ -475,7 +474,38 @@ function relatedLine(text, terms) {
   return -1;
 }
 
-export function recall(branch, { query, id, offset = 0 }) {
+// A pre-rename session may contain copies of search results. Require both the
+// archived engine and its checkpoint header to identify a former history tool.
+function archivedLookups(branch) {
+  const names = new Set();
+  for (const e of branch) {
+    if (e.type !== "compaction" || typeof e.details?.engine !== "string" || typeof e.summary !== "string") continue;
+    const prefix = /^pi-([a-z0-9]+)-compact\/v1$/.exec(e.details.engine)?.[1];
+    if (!prefix) continue;
+    const name = prefix + "_recall";
+    if (e.summary.split("\n", 1)[0].includes(`. Use ${name} `)) names.add(name);
+  }
+  return names;
+}
+
+// A completed reply ends the request. Pi can retract an interrupted reply
+// before compacting and retrying. Only the latest edit of each entry applies.
+function activeRequest(branch) {
+  let edits;
+  for (let i = branch.length - 1; i >= 0; i--) {
+    const entry = branch[i];
+    if (entry.type === "context_edit" && !edits?.has(entry.targetId))
+      (edits ??= new Map()).set(entry.targetId, entry.replacement);
+    if (entry.type !== "message") continue;
+    const message = edits?.has(entry.id) ? edits.get(entry.id) : entry.message;
+    if (!message) continue;
+    if (entry.message.role === "user") return { entry, message };
+    if (entry.message.role === "assistant" &&
+        !(Array.isArray(message.content) && message.content.some(c => c.type === "toolCall"))) return;
+  }
+}
+
+export function recall(branch, { query, id, offset = 0, order = undefined }, { excludeActiveRequest = false } = {}) {
   if (!Number.isSafeInteger(offset) || offset < 0) throw new Error("Invalid offset");
   if (id) {
     const entry = branch.find(e => e.id === id);
@@ -484,15 +514,26 @@ export function recall(branch, { query, id, offset = 0 }) {
     return { id, text: raw.slice(offset, offset + 4000), nextOffset: offset + 4000 < raw.length ? offset + 4000 : null, totalChars: raw.length };
   }
   if (!query?.trim()) throw new Error("Provide query or id");
+  if (order !== undefined && order !== "newest" && order !== "oldest") throw new Error("Invalid search order");
+  const request = activeRequest(branch);
+  const intent = request && recallIntent(messageText(request.message));
+  if (order === undefined && intent === "recent") order = "newest";
+  const compare = intent === "both" && offset === 0;
+  // A live request guides ordering but cannot count as its own evidence.
+  // Standalone archive searches have no caller to exclude.
+  const excluded = excludeActiveRequest ? request?.entry : undefined;
+  const newest = order === "newest";
   // Earlier recall calls and results contain the query itself: never return them as evidence.
+  let archived;
+  const isLookup = name => name === "longfold_recall" ||
+    (typeof name === "string" && name.endsWith("_recall") && (archived ??= archivedLookups(branch)).has(name));
+  const lookupCall = c => c.type === "toolCall" && isLookup(c.name);
   const phrase = query.trim().toLowerCase();
-  // Read each event once, retain only the requested page, and count all matches.
+  // Scan once. A comparison also keeps the last off-page match of each candidate set.
   const page = { matches: [], total: 0 };
   const loose = { matches: [], total: 0 };
   let phrases = 0, firstPhraseId, lastRelatedId;
-  const add = (result, e, text, lower, needles, lineStart = -1) => {
-    const index = result.total++;
-    if (index < offset || index >= offset + 6) return;
+  const excerpt = (e, text, lower, needles, lineStart) => {
     let rarest = needles[0], count = Infinity;
     if (needles.length > 1 && lineStart < 0) {
       for (const word of needles) {
@@ -503,39 +544,52 @@ export function recall(branch, { query, id, offset = 0 }) {
     }
     const at = lineStart < 0 ? lower.indexOf(rarest) : lineStart;
     const hit = { id: e.id, role: e.message.role, excerpt: text.slice(Math.max(0, at - 80), at + 300) };
-    result.matches.push(lineStart < 0 ? hit : { ...hit, match: "all_terms" });
+    return lineStart < 0 ? hit : { ...hit, match: "all_terms" };
+  };
+  const add = (result, e, text, lower, needles, lineStart = -1) => {
+    const index = result.total++;
+    if (index < offset) return;
+    if (index < offset + 6) result.matches.push(excerpt(e, text, lower, needles, lineStart));
+    else if (compare) result.last = () => excerpt(e, text, lower, needles, lineStart);
   };
   const all = [...new Set(phrase.split(/\s+/))];
   const terms = all.filter(t => t.length >= 2);
-  for (const e of branch) {
-    if (e.type !== "message") continue;
+  for (let i = newest ? branch.length - 1 : 0; i >= 0 && i < branch.length; i += newest ? -1 : 1) {
+    const e = branch[i];
+    if (e === excluded || e.type !== "message") continue;
     const m = e.message;
-    if (m.role === "toolResult" && m.toolName === "jev_recall") continue;
-    const text = messageText(Array.isArray(m.content) && m.content.some(c => c.type === "toolCall" && c.name === "jev_recall")
-      ? { ...m, content: m.content.filter(c => !(c.type === "toolCall" && c.name === "jev_recall")) } : m);
+    if (m.role === "toolResult" && isLookup(m.toolName)) continue;
+    const text = messageText(Array.isArray(m.content) && m.content.some(lookupCall)
+      ? { ...m, content: m.content.filter(c => !lookupCall(c)) } : m);
     const lower = text.toLowerCase();
     if (lower.includes(phrase)) {
-      firstPhraseId ??= e.id;
+      if (newest || firstPhraseId === undefined) firstPhraseId = e.id;
       phrases++;
       add(page, e, text, lower, [phrase]);
       continue;
     }
     if (terms.length < 2 || (phrases && m.role !== "user") || !terms.every(t => lower.includes(t))) continue;
     if (!phrases) add(loose, e, text, lower, terms);
-    // Keep this page in branch order even if the only phrase hit is a later question.
+    // Both links refer to chronological positions regardless of traversal direction.
     if (m.role === "user") {
       const start = relatedLine(text, all);
       if (start >= 0) {
-        lastRelatedId = e.id;
+        if (!newest || lastRelatedId === undefined) lastRelatedId = e.id;
         add(page, e, text, lower, terms, start);
       }
     }
   }
   const fallback = !phrases && terms.length > 1;
-  const { matches, total } = fallback ? loose : page;
+  const { matches, total, last } = fallback ? loose : page;
   const match = fallback ? "all_terms" : total > phrases ? "mixed" : "phrase";
-  if (match === "mixed") for (const hit of matches) hit.match ??= "phrase";
+  // Render the preview only after choosing the match set. It never advances the cursor.
+  const preview = last?.();
+  if (match === "mixed") {
+    for (const hit of matches) hit.match ??= "phrase";
+    if (preview) preview.match ??= "phrase";
+  }
   // Both kinds remain directly addressable even when one fills the first page.
   const links = match === "mixed" && !offset && total > 6 ? { firstPhraseId, lastRelatedId } : {};
-  return { matches, nextOffset: offset + 6 < total ? offset + 6 : null, total, match, ...links };
+  return { matches, nextOffset: offset + 6 < total ? offset + 6 : null, total, match, ...(order && { order }), ...links,
+    ...(preview && (newest ? { earliestMatch: preview } : { latestMatch: preview })) };
 }

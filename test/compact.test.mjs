@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compact, recall, makePlan, tokens, LIMITS, MARKER } from '../compact.ts';
-import { select, validChoice, redact, CRITERIA } from '../jev.ts';
+import { select, validChoice, redact, CRITERIA } from '../selector.ts';
 
 export function fixture(count = 30) {
   const messages = [{role:'user', content:'Fix /srv/ledger.py; preserve account ID 0017. Never deploy without approval.'}];
@@ -37,13 +37,13 @@ test('repeated compaction retains earlier user constraints',async()=>{
 });
 test('no key means no hosted call',async()=>{
   const r=await compact(fixture(),{fetchImpl:()=>assert.fail('network call'),summarize:goodSummary});
-  assert.equal(r.compaction.details.metrics.jevRequests,0);assert.equal(r.compaction.details.metrics.jev,'missing_key');
+  assert.equal(r.compaction.details.metrics.selectorRequests,0);assert.equal(r.compaction.details.metrics.selector,'missing_key');
 });
-test('Jev unavailable falls back without retries',async()=>{
+test('Unavailable selector falls back without retries',async()=>{
   let n=0;const r=await compact(fixture(),{key:'fake',fetchImpl:async()=>{n++;throw Error('down')},summarize:goodSummary});
-  assert.equal(n,1);assert.equal(r.compaction.details.metrics.jev,'unavailable');
+  assert.equal(n,1);assert.equal(r.compaction.details.metrics.selector,'unavailable');
 });
-test('Jev timeout is bounded; user abort propagates',async()=>{
+test('Selector timeout is bounded; user abort propagates',async()=>{
   const fetchImpl=async(_,o)=>new Promise((_,reject)=>o.signal.addEventListener('abort',()=>reject(Error('abort')),{once:true}));
   const c=[{role:'toolResult',text:'evidence'}];
   assert.equal((await select(c,'goal',{key:'fake',fetchImpl,timeoutMs:10})).status,'timeout');
@@ -141,7 +141,7 @@ test('duplicate requests keep latest precedence',()=>{
   const e=fixture();e.preparation.messagesToSummarize=[{role:'user',content:'Use A'},{role:'user',content:'Use B'},{role:'user',content:'Use A'}];
   assert.deepEqual(makePlan(e).pins.map(p=>p.text),['Use B','Use A']);
 });
-test('Jev uses the current task rather than an obsolete compacted request',async()=>{
+test('Selector uses the current task rather than an obsolete compacted request',async()=>{
   await compact(fixture(),{activeGoal:'NEW_TASK_X',key:'fake',fetchImpl:fakeFetch('KEEP',p=>assert.equal(p.state.goal,'NEW_TASK_X'))});
 });
 test('modified/read file lists survive checkpoint with exact paths',async()=>{
@@ -233,8 +233,6 @@ test('config: missing file gives defaults, a broken file is reported, globs matc
   try {
     assert.deepEqual(loadConfig(dir).stripThinkingModels,[]);
     assert.equal(loadConfig(dir).typesafeApiKeyFile,join((await import('node:os')).homedir(),'.config/jev/typesafe.key'));
-    await writeFile(join(dir,'pi-jev-compact.json'),JSON.stringify({stripThinkingModels:['legacy/*']}));
-    assert.deepEqual(loadConfig(dir).stripThinkingModels,['legacy/*']);
     assert.equal(CONFIG_FILE,'longfold.json');
     await writeFile(join(dir,CONFIG_FILE),'{broken');
     assert.match(loadConfig(dir).error,/longfold\.json/);
@@ -259,7 +257,7 @@ test('redaction covers JSON keys and common provider token formats',()=>{
   const out=redact(text);
   for(const leaked of ['abc123secretvalue','hunter2hunter2','AKIAABCDEFGHIJKLMNOP','ghp_aaaa','xoxb-1234567890','eyJhbGciOiJIUzI1NiJ9.']) assert(!out.includes(leaked),leaked);
 });
-test('code-heavy candidates are shortened to fit the Jev payload instead of abandoning Jev',async()=>{
+test('code-heavy candidates are shortened to fit the selector payload',async()=>{
   const heavy='"\\\\"'.repeat(400);let sent;
   const r=await select(Array.from({length:8},()=>({role:'toolResult',text:heavy})),'goal',{key:'fake',fetchImpl:fakeFetch('KEEP',p=>{sent=p})});
   assert.equal(r.status,'ok');assert(JSON.stringify(sent).length<=14000);
@@ -267,13 +265,30 @@ test('code-heavy candidates are shortened to fit the Jev payload instead of aban
 test('recall ignores its own calls and falls back to all-terms matching',()=>{
   const branch=[
     {type:'message',id:'u1',message:{role:'user',content:'Part 3:\n# NOTE: the access code for vault-123 is QWERTY12.'}},
-    {type:'message',id:'a1',message:{role:'assistant',content:[{type:'toolCall',id:'c1',name:'jev_recall',arguments:{query:'access code vault'}}]}},
-    {type:'message',id:'r1',message:{role:'toolResult',toolCallId:'c1',toolName:'jev_recall',content:[{type:'text',text:'{"matches":[],"query":"access code vault"}'}]}},
+    {type:'message',id:'a1',message:{role:'assistant',content:[{type:'toolCall',id:'c1',name:'longfold_recall',arguments:{query:'access code vault'}}]}},
+    {type:'message',id:'r1',message:{role:'toolResult',toolCallId:'c1',toolName:'longfold_recall',content:[{type:'text',text:'{"matches":[],"query":"access code vault"}'}]}},
   ];
   const r=recall(branch,{query:'access code vault'});
   assert.equal(r.match,'all_terms');assert.deepEqual(r.matches.map(m=>m.id),['u1']);assert(r.matches[0].excerpt.includes('QWERTY12'));
-  assert.deepEqual(recall(branch,{query:'jev_recall'}).matches,[]);
+  assert.deepEqual(recall(branch,{query:'longfold_recall'}).matches,[]);
   assert.equal(recall(branch,{query:'vault-123 is'}).match,'phrase');
+});
+test('a renamed lookup excludes archived searches only when the checkpoint identifies the tool',()=>{
+  const query='release gate';
+  const branch=[
+    {type:'message',id:'a',message:{role:'assistant',content:[{type:'text',text:'Keep this note.'},{type:'toolCall',name:'prior_recall',arguments:{query}}]}},
+    {type:'message',id:'r',message:{role:'toolResult',toolName:'prior_recall',content:query}},
+    {type:'message',id:'e',message:{role:'toolResult',toolName:'inventory_recall',content:'The gate for release is green.'}},
+  ];
+  const checkpoint={type:'compaction',details:{engine:'pi-prior-compact/v1'},summary:'Session checkpoint. Earlier raw messages remain in Pi\'s session. Use prior_recall to verify missing details.'};
+  const ids=b=>recall(b,{query}).matches.map(m=>m.id);
+  assert.deepEqual(ids(branch),['a','r']);
+  assert.deepEqual(ids([...branch,{...checkpoint,details:{}}]),['a','r']);
+  assert.deepEqual(ids([...branch,{...checkpoint,summary:'Use inventory_recall to check results.'}]),['a','r']);
+  branch.push(checkpoint);
+  assert.deepEqual(ids(branch),['e']);
+  assert.equal(recall(branch,{query:'Keep this note'}).matches[0].id,'a');
+  assert.deepEqual(JSON.parse(recall(branch,{id:'r'}).text),branch[1]);
 });
 test('the newest pin keeps its marked lines even when its first and last lines are long',async()=>{
   const prose=i=>(`Paragraph ${i} `+'plain words without markers '.repeat(20)).slice(0,398);

@@ -105,7 +105,7 @@ export async function run(config, settings, cuts = 40) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = process.argv[2];
   assert.ok(dir, "Provide a new output directory");
-  const source = ["../../compact.ts", "../../jev.ts", "../../mcp-scope.ts", "../../languages/index.ts", "../../languages/en.json",
+  const source = ["../../compact.ts", "../../selector.ts", "../../mcp-scope.ts", "../../languages/index.ts", "../../languages/en.json",
     "../../languages/it.json", "run.mjs", "workload.mjs", "measure.mjs", "en.json", "it.json"];
   const files = Object.fromEntries(source.map(p => [p, hash(readFileSync(new URL(p, import.meta.url)))]));
   const jobs = [];

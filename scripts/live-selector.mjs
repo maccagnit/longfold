@@ -1,7 +1,7 @@
 // Only synthetic data is sent by this smoke test. Credentials come from the environment.
 import assert from 'node:assert/strict';
 import { compact } from '../compact.ts';
-import { select } from '../jev.ts';
+import { select } from '../selector.ts';
 if (!process.env.TYPESAFE_API_KEY) throw Error('Set TYPESAFE_API_KEY to run the live synthetic test');
 const candidates = [
   {role:'toolResult',text:'Ledger regression FAILED: account_id 0017 is parsed as 17. Preserve leading zeros.'},
@@ -11,14 +11,14 @@ const candidates = [
 const start=performance.now();
 const result=await select(candidates,'Fix leading zeros for account 0017 in /srv/ledger.py. Do not deploy.',{key:process.env.TYPESAFE_API_KEY});
 console.log(JSON.stringify({...result,elapsedMs:Math.round(performance.now()-start)},null,2));
-assert.equal(result.status,'ok','Live Jev unavailable (fallback remains covered by unit tests)');
+assert.equal(result.status,'ok','Live selector unavailable (fallback remains covered by unit tests)');
 assert.notEqual(result.choices[0],'ARCHIVE','Critical regression evidence was incorrectly archived');
 assert.notEqual(result.choices[1],'ARCHIVE','Active constraint was incorrectly archived');
 const fastMessages=[{role:'user',content:'Fix /srv/ledger.py. Preserve 0017. Do not deploy without approval.'},
   ...Array.from({length:20},(_,i)=>({role:'toolResult',content:`Fixture ${i}\n`+'routine successful check\n'.repeat(160)})),...candidates];
 const fastEvent={signal:new AbortController().signal,preparation:{messagesToSummarize:fastMessages,turnPrefixMessages:[],firstKeptEntryId:'tail',tokensBefore:40000},branchEntries:fastMessages.map((message,i)=>({type:'message',id:`e${i}`,message}))};
 const fast=await compact(fastEvent,{key:process.env.TYPESAFE_API_KEY});
-assert(fast.compaction);assert.equal(fast.compaction.details.metrics.jev,'ok');
+assert(fast.compaction);assert.equal(fast.compaction.details.metrics.selector,'ok');
 assert.equal(fast.compaction.details.metrics.summary,'disabled');assert(fast.compaction.summary.includes('0017'));
 console.log(JSON.stringify({liveFastPipeline:fast.compaction.details.metrics},null,2));
 if (process.argv.includes('--with-summary')) {
@@ -27,11 +27,11 @@ if (process.argv.includes('--with-summary')) {
   const { join } = await import('node:path');
   const { mkdtemp, rm } = await import('node:fs/promises');
   const { LIMITS } = await import('../compact.ts');
-  const dir = await mkdtemp(join(tmpdir(),'jev-live-'));
+  const dir = await mkdtemp(join(tmpdir(),'longfold-live-'));
   try {
     const agentDir=join(homedir(),'.pi','agent');
     const runtime=await sdk.ModelRuntime.create({authPath:join(agentDir,'auth.json'),modelsPath:join(agentDir,'models.json'),modelsStorePath:join(dir,'store.json'),refreshOnCreate:false});
-    const [provider,...id]=(process.env.LONGFOLD_LIVE_MODEL ?? process.env.PI_JEV_LIVE_MODEL ?? '').split('/');
+    const [provider,...id]=(process.env.LONGFOLD_LIVE_MODEL ?? '').split('/');
     const model=runtime.getModel(provider,id.join('/'));
     assert(model,'Set LONGFOLD_LIVE_MODEL=provider/model-id for --with-summary');
     const messages=[{role:'user',content:'Fix /srv/ledger.py. Preserve account ID 0017. Do not deploy without approval.'}];

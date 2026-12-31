@@ -39,7 +39,7 @@ export function bootstrapCheckpoint(projection) {
   }
   reduceBlock();
   const latestRef = goal?.ref ?? sources.at(-1)?.ref;
-  const intro = `Bootstrap checkpoint: incomplete exact fragments, selected in two local passes. Historical requests may be superseded. Earlier full messages and checkpoints remain in this Pi session. Use jev_recall by id to recover missing constraints, code, paths and results before relying on an excerpt.\nLatest request/source to consult: ${latestRef ?? "none"}.\n\n`;
+  const intro = `Bootstrap checkpoint: incomplete exact fragments, selected in two local passes. Historical requests may be superseded. Earlier full messages and checkpoints remain in this Pi session. Use longfold_recall by id to recover missing constraints, code, paths and results before using an excerpt.\nLatest request/source to consult: ${latestRef ?? "none"}.\n\n`;
   const evidence = [];
   const seen = new Set();
   let summary = intro;
@@ -57,7 +57,7 @@ export function bootstrapCheckpoint(projection) {
   }
   return { summary, details: { engine: MARKER, readFiles: [], modifiedFiles: [],
     state: { pins: [], brief: summary, evidence },
-    metrics: { mode: "bootstrap", jev: "local_init", jevRequests: 0, summary: "disabled",
+    metrics: { mode: "bootstrap", selector: "local_init", selectorRequests: 0, summary: "disabled",
       checkpointEstimate: tokens(summary), checkpointTarget: LIMITS.checkpointTokens, blocks, passes: 2 } } };
 }
 
@@ -113,7 +113,7 @@ export async function prepareInit(ctx, { SessionManager, estimateTokens, prepare
   for (const keepRecentTokens of [...new Set([recent, Math.floor(recent / 2), 0, null])]) {
     const trial = SessionManager.inMemory(ctx.cwd, undefined, [structuredClone(header), ...structuredClone(original)]);
     // No model-visible message: permits preparation immediately after a compact.
-    trial.appendCustomEntry("jev-compact-init", {});
+    trial.appendCustomEntry("longfold-init", {});
     const branchEntries = trial.getBranch();
     const preparation = keepRecentTokens === null ? undefined : prepareCompaction(branchEntries, { enabled: true, reserveTokens: 16384, keepRecentTokens });
     if (keepRecentTokens !== null && !preparation) continue;

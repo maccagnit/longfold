@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-// Longfold takes precedence over the original per-machine settings file.
 export const CONFIG_FILE = "longfold.json";
 const expand = path => {
   if (path === "~") return homedir();
@@ -64,13 +63,10 @@ export function readParameterRules(value: unknown): { tool: string; field: strin
 
 export function loadConfig(agentDir) {
   let raw;
-  for (const file of [CONFIG_FILE, "pi-jev-compact.json"]) {
-    try {
-      raw = JSON.parse(readFileSync(join(agentDir, file), "utf8"));
-      break;
-    } catch (error) {
-      if (error?.code !== "ENOENT") return { ...DEFAULTS, error: `${file}: ${error.message}` };
-    }
+  try {
+    raw = JSON.parse(readFileSync(join(agentDir, CONFIG_FILE), "utf8"));
+  } catch (error) {
+    if (error?.code !== "ENOENT") return { ...DEFAULTS, error: `${CONFIG_FILE}: ${error.message}` };
   }
   return {
     ...(raw && Object.hasOwn(raw, "guardModels") ? {

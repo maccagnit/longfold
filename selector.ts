@@ -31,8 +31,8 @@ export function validChoice(answer) {
 export async function select(candidates, goal, { key, signal, fetchImpl = fetch, timeoutMs = 2500 } = {}) {
   const fallback = { choices: candidates.map(() => "SUMMARIZE"), status: "missing_key", requests: 0, inputTokens: 0 };
   if (!key || !candidates.length) return fallback;
-  if (candidates.length > 8) throw new Error("Jev input budget exceeded");
-  // JSON escaping can double code-heavy excerpts: shorten them rather than abandon Jev.
+  if (candidates.length > 8) throw new Error("Selector input budget exceeded");
+  // Shorten code-heavy excerpts if JSON escaping doubles their size.
   const payloadFor = max => ({
     model: "jev-1.13.0",
     state: { goal: redact(goal).slice(0, 1200), candidates: candidates.map(c => ({ role: c.role, text: redact(c.text).slice(0, max) })) },

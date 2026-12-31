@@ -1,6 +1,6 @@
 # Verifica — 29 settembre 2026
 
-> Documento storico di [Longfold](../README.it.md), allora chiamato Pi Jev Compact. Comandi, percorsi e risultati conservano i nomi originali.
+> Documento storico di [Longfold](../README.it.md). I nomi del progetto e dei comandi sono aggiornati. Le misurazioni si riferiscono alle versioni indicate.
 
 Stato: prototipo locale implementato e verificato; successivamente registrato nei pacchetti globali di Pi su richiesta dell'utente.
 
@@ -38,7 +38,7 @@ Le latenze Jev sono singole osservazioni, non medie o percentili. Il timeout con
 
 ## File e stato
 
-Runtime attuale: `index.ts`, `init.ts`, `compact.ts`, `jev.ts`. Test ordinari: `test/compact.test.mjs`, `scripts/integration.mjs`, `scripts/live-jev.mjs`; recupero e reload nei test aggiunti sotto.
+Runtime attuale: `index.ts`, `init.ts`, `compact.ts`, `selector.ts`. Test ordinari: `test/compact.test.mjs`, `scripts/integration.mjs`, `scripts/live-selector.mjs`; recupero e reload nei test aggiunti sotto.
 
 I test SDK creano una cartella temporanea indipendente e la rimuovono al termine. I test live hanno usato la chiave Jev già disponibile al proprietario, passata solo nell'ambiente del processo: nessuna chiave è stata salvata nel progetto. Il runtime dell'estensione legge solo `TYPESAFE_API_KEY`, senza dipendere da Hermes.
 
@@ -46,9 +46,9 @@ Nessuna modifica a Hermes, alle impostazioni globali di Pi o al pacchetto billio
 
 ## Installazione successiva per la prova
 
-Il 29 settembre, su richiesta dell'utente, `pi install` ha registrato la cartella locale in `~/.pi/agent/settings.json`. Verificato direttamente nel TUI `pi config`: `Pi-Jev-Compact/index.ts` passa da `[x]` a `[ ]` e nuovamente a `[x]`, salvando rispettivamente `-index.ts` e `+index.ts`. Stato finale: abilitato. Tutte le altre impostazioni e i pacchetti precedenti sono invariati; billion-context resta disabilitato.
+Il 29 settembre, su richiesta dell'utente, `pi install` ha registrato la cartella locale in `~/.pi/agent/settings.json`. Verificato direttamente nel TUI `pi config`: `longfold/index.ts` passa da `[x]` a `[ ]` e nuovamente a `[x]`, salvando rispettivamente `-index.ts` e `+index.ts`. Stato finale: abilitato. Tutte le altre impostazioni e i pacchetti precedenti sono invariati; billion-context resta disabilitato.
 
-Backup precedente: `~/.pi/agent/settings.json.bak-jev-compact-20260929-010105`. Non sono state copiate credenziali: per Jev resta necessario fornire `TYPESAFE_API_KEY` all'ambiente del processo Pi; in assenza della chiave funziona il fallback locale.
+Le impostazioni precedenti sono state salvate in un backup locale. Non sono state copiate credenziali: per Jev resta necessario fornire `TYPESAFE_API_KEY` all'ambiente del processo Pi; in assenza della chiave funziona il fallback locale.
 
 ## Correzione 0.1.1: `fallback_exceeds_budget`
 
@@ -67,9 +67,9 @@ Prova con `scripts/replay-session.mjs`, senza rete, senza Jev e senza chiamate a
 
 Le due stime usano metodi diversi: non vanno sommate o confrontate come misure dello stesso tokenizer. Queste misure non includono una nuova inferenza sul provider né garantiscono la stessa percentuale sulla UI della sessione attiva.
 
-Regressioni aggiunte: migrazione da riepilogo nativo grande, richieste utente grandi con materiale comprimibile, fallback nativo completo attraverso `session.compact()`, fallback su errore e rispetto dell'abort. Backup del codice precedente: `~/.pi/agent/backups/pi-jev-compact-20260929-010611`.
+Regressioni aggiunte: migrazione da riepilogo nativo grande, richieste utente grandi con materiale comprimibile, fallback nativo completo attraverso `session.compact()`, fallback su errore e rispetto dell'abort. Il codice precedente è stato salvato in un backup locale.
 
-## Versione 0.2.0: recupero `/jev-compact init`
+## Versione 0.2.0: recupero `/longfold init`
 
 Il recupero ha un percorso dedicato a due passaggi estrattivi locali. Non richiede una riduzione percentuale del singolo blocco, non conserva obbligatoriamente un vecchio checkpoint enorme nel prompt e non annulla l'operazione se il 45% è irraggiungibile. Il checkpoint è limitato a 2.400 token stimati; gli originali rimangono nel ramo recuperabile. Gli elenchi storici completi di file restano nei vecchi checkpoint, recuperabili per ID, invece di essere reintrodotti integralmente nei metadati del nuovo checkpoint.
 
@@ -92,15 +92,15 @@ Replay offline `scripts/replay-init.mjs` su una copia della sessione reale, dopo
 - 267 elementi originali conservati, 21 coppie tool ancora attive e valide, vecchio riepilogo recuperabile per ID.
 - Nessuna chiamata API, hash della sessione sorgente invariato, file temporanei eliminati.
 
-Le stime non sono misurazioni del tokenizer del provider. Il replay include il prompt di sistema registrato; la UI della sessione attiva può avere strumenti o prompt diversi. Non prova che tutti i dettagli importanti saranno presenti nel checkpoint: init è un recupero più aggressivo, con frammenti esplicitamente incompleti e recupero tramite `jev_recall`.
+Le stime non sono misurazioni del tokenizer del provider. Il replay include il prompt di sistema registrato; la UI della sessione attiva può avere strumenti o prompt diversi. Non prova che tutti i dettagli importanti saranno presenti nel checkpoint: init è un recupero più aggressivo, con frammenti esplicitamente incompleti e recupero tramite `longfold_recall`.
 
-Suite ordinaria: 27/27 test passati; integrazione ordinaria e nuova integrazione init passate. Backup precedente all'aggiunta di init: `~/.pi/agent/backups/pi-jev-compact-before-init-20260929`.
+Suite ordinaria: 27/27 test passati; integrazione ordinaria e nuova integrazione init passate. Il codice precedente è stato salvato in un backup locale.
 
 ## Correzione 0.2.1: reload e cache ESM
 
 L'errore precedente continuava a comparire anche dopo un reload eseguito correttamente. I test iniziali avviavano processi nuovi: non verificavano l'aggiornamento di un'estensione già caricata. Riprodotto nello stesso processo: `DefaultResourceLoader.reload()` e `AgentSession.reload()` caricano di nuovo l'entrypoint TypeScript, ma un helper `.mjs` già importato restituisce ancora il vecchio codice dalla cache ESM nativa di Node. Riprodotto anche con jiti static e `tryNative: false`, la configurazione usata dalla distribuzione bundle di Pi.
 
-Convertita l'intera catena dei moduli runtime a `.ts` (`init`, `compact`, `jev`) e aggiornati gli import. Questi moduli vengono ricaricati da jiti. Nessuna modifica al core di Pi, alla configurazione globale o alla sessione dell'utente. Aggiunta la versione 0.2.1 allo status e alle notifiche init.
+Convertita l'intera catena dei moduli runtime a `.ts` (`init`, `compact`, `selector`) e aggiornati gli import. Questi moduli vengono ricaricati da jiti. Nessuna modifica al core di Pi, alla configurazione globale o alla sessione dell'utente. Aggiunta la versione 0.2.1 allo status e alle notifiche init.
 
 `scripts/reload-integration.mjs` usa un solo processo e il vero `AgentSession.reload()`:
 

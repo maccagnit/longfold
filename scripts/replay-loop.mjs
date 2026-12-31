@@ -27,13 +27,13 @@ try {
   assert.equal(projection.messages.filter(m => m.role === 'compactionSummary').length, 0);
   const report = { originalsPreserved: originals.length, repetitions: run.count, recoveredBranchEntries: recovered.getBranch().length,
     validToolPairs: pairs, nativeCompactionsInSource: originals.filter(e => e.type === 'compaction' && !e.fromHook).length,
-    jevCompactionsInSource: originals.filter(e => e.details?.engine === 'pi-jev-compact/v1').length,
+    longfoldCompactionsInSource: originals.filter(e => e.details?.engine === 'longfold/v1').length,
     recoveredContextEstimate: projection.messages.reduce((n, m) => n + sdk.estimateTokens(m), 0) };
   if (process.argv.includes('--live')) {
     const agentDir = join(homedir(), '.pi/agent');
     const runtime = await sdk.ModelRuntime.create({ authPath: join(agentDir, 'auth.json'), modelsPath: join(agentDir, 'models.json'),
       modelsStorePath: join(dir, 'models.json'), refreshOnCreate: false });
-    const [provider, ...id] = (process.env.LONGFOLD_LIVE_MODEL ?? process.env.PI_JEV_LIVE_MODEL ?? '').split('/');
+    const [provider, ...id] = (process.env.LONGFOLD_LIVE_MODEL ?? '').split('/');
     const model = runtime.getModel(provider, id.join('/')); assert(model, 'Set LONGFOLD_LIVE_MODEL=provider/model-id');
     const started = Date.now();
     let messages = sdk.convertToLlm(projection.messages);

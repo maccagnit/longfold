@@ -23,7 +23,7 @@ python3 -I $R/bench/lctest.py session --pi --pi-model $M --name longfold --run-i
   --pi-args "--no-extensions -e $R/index.ts -e $R/loop-guard.ts $COMMON"
 ```
 
-Use a new `--run-id` each time: it names the Pi session. Run one job at a time if the model server has a single slot. Afterwards, check the mode each compaction actually ran in from the session file, not from the score. Look at `fromHook`, `details.engine`, `details.metrics.jev`, and `pi-jev-compact-fallback` custom entries.
+Use a new `--run-id` each time: it names the Pi session. Run one job at a time if the model server has a single slot. Afterwards, check the mode each compaction actually ran in from the session file, not from the score. Look at `fromHook`, `details.engine`, `details.metrics.selector`, and `longfold-fallback` custom entries.
 
 Raw modes need `--base` and `--model` (or `LCTEST_BASE`/`LCTEST_MODEL`). They use `LCTEST_API_KEY`, or the key of `--auth-provider` in `~/.pi/agent/auth.json`.
 
@@ -40,4 +40,4 @@ Check the own-work answers against the saved `diff` in `results/<name>.json`. Th
 
 ## Comparing a change against v0.3.1
 
-`compare-ranking.sh provider/model-id [--with-native]` runs `longrun.py --plain-facts` for v0.3.1 (extracted from its git tag) and then for the working tree, one after the other. Facts carry no NOTE/CORRECTION markers. Each quiz is asked first with all tools disabled, which shows what the checkpoint holds, and then with `jev_recall` allowed. It writes `results/rank_<arm>.json`, `results/rank_<arm>_growth.json` and `logs_rank_<arm>.txt`. With `--with-native`, expect about 80 minutes on a 27B local model; about 55 without.
+`compare-ranking.sh provider/model-id [--with-native]` runs `longrun.py --plain-facts` for v0.3.1 (extracted from its git tag) and then for the working tree, one after the other. Facts carry no NOTE/CORRECTION markers. Each quiz runs first with all tools disabled, then with file reads and the tested extension's recall tool enabled. The script reads the historical tool name from the tag and uses `longfold_recall` for the working tree. Native Pi gets file reads only. It writes `results/rank_<arm>.json`, `results/rank_<arm>_growth.json` and `logs_rank_<arm>.txt`. With `--with-native`, expect about 80 minutes on a 27B local model, or about 55 without.

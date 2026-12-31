@@ -18,6 +18,22 @@ export const INIT_HINT = new RegExp(alternatives("init"), "i");
 export const EXCERPT_HINT = new RegExp(alternatives("excerpt"), "i");
 export const CANDIDATE_HINT = new RegExp(alternatives("candidate"), "i");
 
+// Keep identifiers such as current-build and latest_cache out of the intent match.
+const requestCue = field => new RegExp("(?<![\\p{L}\\p{M}\\p{N}_-])(?:" + alternatives(field) + ")(?![\\p{L}\\p{M}\\p{N}_-])", "iu");
+const recent = requestCue("recallRecent");
+const status = requestCue("recallStatus");
+const original = requestCue("recallOriginal");
+const historical = requestCue("recallHistory");
+
+// A generic status question can refer to an earlier state. Only explicit
+// references to both ends of a history call for a comparison.
+export function recallIntent(text) {
+  const latest = recent.test(text);
+  if (!latest && !status.test(text)) return;
+  if (original.test(text)) return latest ? "both" : undefined;
+  if (!historical.test(text)) return "recent";
+}
+
 // The shared word tokenizer validates the captured subject and limits it to four terms.
 const subject = "(?:(?:" + alternatives("taskLead") + ") ){0,2}(.+?)";
 const reason = "(?: (?:" + alternatives("taskReason") + ") .+)?[.!]?$";

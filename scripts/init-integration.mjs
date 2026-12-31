@@ -102,7 +102,7 @@ try {
   const projected = JSON.stringify(initialized.buildSessionProjection().messages);
   assert(!projected.includes('OMITTED_POISON')); assert(!projected.includes('SIBLING_POISON'));
   const metrics = checkpoint.details.metrics;
-  assert.equal(metrics.jevRequests, 0); assert.equal(metrics.summary, 'disabled');
+  assert.equal(metrics.selectorRequests, 0); assert.equal(metrics.summary, 'disabled');
   assert(metrics.init.afterEstimate <= metrics.init.targetEstimate);
   assert(notifications.at(-1).text.includes('Standard fast mode'), JSON.stringify(notifications));
   pairs(initialized);

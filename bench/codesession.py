@@ -6,13 +6,13 @@ then quizzed on what it read, what it changed and what the user asked. Unlike lc
 answers live in tool results and in the model's own edits, not in user messages.
 
 Turns go through `pi -p` (cwd = the clone) with file tools only: read, grep, find, ls, edit,
-write (+ jev_recall when that extension is loaded). No bash: the model cannot execute code.
+write (+ longfold_recall when that extension is loaded). No bash: the model cannot execute code.
 The task script below targets Progetto-AI-Trading (dev); adapt TURNS/KEYS for another repo.
 Run one job at a time on a single-slot model server.
 """
 import argparse, json, os, re, shlex, shutil, subprocess, sys, time
 
-TOOLS = "read,grep,find,ls,edit,write,jev_recall"
+TOOLS = "read,grep,find,ls,edit,write,longfold_recall"
 
 EXPLORE = [
     "We are going to work in this repository, a swing-trading system. Start by reading config.py completely. "

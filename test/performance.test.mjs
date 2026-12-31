@@ -74,7 +74,7 @@ test("recall prefers a phrase even when it occurs after numerous loose candidate
   assert.equal(r.total,1);assert.equal(r.match,"phrase");assert.equal(r.matches[0].id,"e50");
 });
 test("recall pages loose terms, counts the whole branch and excludes its own tool log",()=>{
-  const a=event([...Array.from({length:13},()=>result("sole di marzo")),{...result("sole marzo"),toolName:"jev_recall"}]);
+  const a=event([...Array.from({length:13},()=>result("sole di marzo")),{...result("sole marzo"),toolName:"longfold_recall"}]);
   for(const [offset,n,next] of [[0,6,6],[6,6,12],[12,1,null],[19,0,null]]){
     const r=recall(a.branchEntries,{query:"sole marzo",offset});
     assert.equal(r.match,"all_terms");assert.equal(r.total,13);assert.equal(r.matches.length,n);assert.equal(r.nextOffset,next);
@@ -96,7 +96,7 @@ test("the bootstrap pass and compaction do not mutate a large branch",async()=>{
   const original=structuredClone(e);
   const x=bootstrapCheckpoint({entries:e.branchEntries.map(sourceEntry=>({sourceEntry,messages:[sourceEntry.message]}))});
   assert.ok(x.summary.includes("verify data"));
-  const c=await compact(e);assert.equal(c.compaction.details.metrics.jevRequests,0);
+  const c=await compact(e);assert.equal(c.compaction.details.metrics.selectorRequests,0);
   assert.deepEqual(e,original);
 });
 test("home expansion keeps relative and absolute paths and uses platform separators",async()=>{

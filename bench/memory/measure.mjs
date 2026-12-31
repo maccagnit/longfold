@@ -113,7 +113,7 @@ export async function compactSpan(branch, span, tail, previous, before, inspect)
   const { details, firstKeptEntryId } = result.compaction;
   assert.equal(firstKeptEntryId, tail[0].id);
   assert.equal(details.metrics.mode, "extractive");
-  assert.equal(details.metrics.jevRequests, 0);
+  assert.equal(details.metrics.selectorRequests, 0);
   assert.equal(details.metrics.summary, "disabled");
   // Diagnostics are deliberately outside the timing interval.
   const candidates = inspect ? makePlan(event, activeGoal).candidates : undefined;

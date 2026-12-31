@@ -15,10 +15,10 @@ for (const e of entries) {
   if (e.type !== 'compaction') continue;
   const ctx = sdk.buildSessionContext(branchTo(e)).messages.reduce((n, m) => n + sdk.estimateTokens(m), 0);
   const m = e.details?.metrics ?? {};
-  const engine = e.details?.engine === 'pi-jev-compact/v1' ? 'longfold' : e.details?.engine ?? 'native';
+  const engine = e.details?.engine === 'longfold/v1' ? 'longfold' : e.details?.engine ?? 'native';
   rows.push({ n: rows.length + 1, atUserTurn: userTurns, turnsSincePrevious: userTurns - lastAt, engine,
     summaryTokens: Math.ceil(Buffer.byteLength(e.summary) / 3), contextAfter: ctx, roomBeforeNextTrigger: window - reserve - ctx,
-    jev: m.jev ?? null, pins: m.pins ?? null, summaryModelTokens: e.usage?.totalTokens ?? null });
+    selector: m.selector ?? null, pins: m.pins ?? null, summaryModelTokens: e.usage?.totalTokens ?? null });
   lastAt = userTurns;
 }
 console.log(JSON.stringify(rows, null, 1));

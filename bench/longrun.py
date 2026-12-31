@@ -5,13 +5,13 @@ Each turn asks the model to read one ~6k-token file with the `read` tool and ack
 the context is dominated by tool results (the shape of real coding work). 12 codes are planted
 in user messages and 12 inside the files; 3 of each are corrected later. Records, per
 compaction, the summary/checkpoint size and the context left afterwards, then quizzes the model
-separately on user-told and file-read codes. File tools only (read, ls + jev_recall): no bash.
+separately on user-told and file-read codes. File tools only (read, ls + longfold_recall): no bash.
 --plain-facts phrases every fact without NOTE/CORRECTION markers (the case local pin rules can't
 protect). Each quiz runs twice: first with all tools off (only what is in context counts), then
 with tools (history lookups allowed).
 Run one job at a time on a single-slot model server.
 """
-import argparse, glob, json, os, random, shlex, shutil, subprocess, sys, time
+import argparse, glob, json, os, random, re, shlex, shutil, subprocess, sys, time
 
 CHARS_PER_TOKEN = 3.8
 
@@ -60,8 +60,9 @@ def plan(turns, rng, plain=False):
 
 
 def pi_turn(args, cwd, text, tools=True):
+    allowed = "read,ls" + ("," + args.recall_tool if args.recall_tool else "")
     cmd = ["pi", "-p", "--session-id", args.run_id, "--session-dir", os.path.abspath(args.session_dir), "--model", args.pi_model,
-           *(["--tools", "read,ls,jev_recall"] if tools else ["--no-tools"]), "--no-mcp", "--no-approve", *shlex.split(args.pi_args), text]
+           *(["--tools", allowed] if tools else ["--no-tools"]), "--no-mcp", "--no-approve", *shlex.split(args.pi_args), text]
     t0 = time.time()
     try:
         p = subprocess.run(cmd, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=args.turn_timeout)
@@ -72,7 +73,6 @@ def pi_turn(args, cwd, text, tools=True):
 
 
 def score(text, facts):
-    import re
     m = re.search(r"\{.*\}", text or "", re.S)
     try:
         got = json.loads(m.group(0)) if m else {}
@@ -88,6 +88,7 @@ def main():
     ap.add_argument("--run-id", required=True)
     ap.add_argument("--pi-model", required=True)
     ap.add_argument("--pi-args", default="")
+    ap.add_argument("--recall-tool", default="longfold_recall", help="Recall tool registered by the tested extension, empty for native Pi")
     ap.add_argument("--workdir", required=True)
     ap.add_argument("--session-dir", default="pi-sessions")
     ap.add_argument("--turns", type=int, default=80)
@@ -95,6 +96,8 @@ def main():
     ap.add_argument("--turn-timeout", type=int, default=1800)
     ap.add_argument("--plain-facts", action="store_true", help="no NOTE/CORRECTION markers on facts")
     args = ap.parse_args()
+    if args.recall_tool and not re.fullmatch(r"[a-z0-9_]+_recall", args.recall_tool):
+        ap.error("--recall-tool must name one history tool ending in _recall")
     rng = random.Random(42)
     facts, user_turn, file_turn = plan(args.turns, rng, args.plain_facts)
     work = os.path.join(args.workdir, args.run_id)

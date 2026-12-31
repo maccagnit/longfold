@@ -12,14 +12,14 @@ try {
   const extensionDir = join(dir, 'extension'); await mkdir(extensionDir);
   await cp(resolve('languages'), join(extensionDir, 'languages'), { recursive: true });
   await cp(resolve('mcp-scope.ts'), join(extensionDir, 'mcp-scope.ts'));
-  const sources = Object.fromEntries(await Promise.all(['index', 'init', 'compact', 'jev', 'config'].map(async name =>
+  const sources = Object.fromEntries(await Promise.all(['index', 'init', 'compact', 'selector', 'config'].map(async name =>
     [name, await readFile(resolve(`${name}.ts`), 'utf8')])));
   const staleError = 'Init cannot reach the 45% target safely (fallback_exceeds_budget). Current session unchanged.';
-  const legacy = text => text.replaceAll('./init.ts', './init.mjs').replaceAll('./compact.ts', './compact.mjs').replaceAll('./jev.ts', './jev.mjs');
+  const legacy = text => text.replaceAll('./init.ts', './init.mjs').replaceAll('./compact.ts', './compact.mjs').replaceAll('./selector.ts', './selector.mjs');
   const version = JSON.parse(await readFile(resolve('package.json'), 'utf8')).version;
   await writeFile(join(extensionDir, 'index.ts'), legacy(sources.index));
   await writeFile(join(extensionDir, 'config.ts'), sources.config);
-  for (const name of ['compact', 'jev']) await writeFile(join(extensionDir, `${name}.mjs`), legacy(sources[name]));
+  for (const name of ['compact', 'selector']) await writeFile(join(extensionDir, `${name}.mjs`), legacy(sources[name]));
   await writeFile(join(extensionDir, 'init.mjs'), `export async function prepareInit(){throw new Error(${JSON.stringify(staleError)})}`);
   const settings = sdk.SettingsManager.inMemory({ compaction: { enabled: true, reserveTokens: 16384, keepRecentTokens: 0 } });
   const runtime = await sdk.ModelRuntime.create({ authPath: join(dir, 'auth.json'), modelsPath: null,
@@ -50,8 +50,8 @@ try {
   assert(repaired.includes(`v${version}`) && repaired.includes('already below target'), repaired);
   // Later edits must also reload: init, ordinary compactor and transitive selector.
   await writeFile(join(extensionDir, 'init.ts'), sources.init.replace('contextWindow * 0.45', 'contextWindow * 0.44'));
-  await writeFile(join(extensionDir, 'compact.ts'), sources.compact.replace('pi-jev-compact/v1', 'reload-marker'));
-  await writeFile(join(extensionDir, 'jev.ts'), sources.jev.replace('status: "missing_key"', 'status: "reloaded-selector"'));
+  await writeFile(join(extensionDir, 'compact.ts'), sources.compact.replace('longfold/v1', 'reload-marker'));
+  await writeFile(join(extensionDir, 'selector.ts'), sources.selector.replace('status: "missing_key"', 'status: "reloaded-selector"'));
   await session.reload();
   assert((await init()).includes('/ 28835 tokens'), notifications.at(-1));
   const manager = session.sessionManager;
@@ -64,7 +64,7 @@ try {
   session.refreshContext();
   const result = await session.compact();
   assert.equal(result.details.engine, 'reload-marker');
-  assert.equal(result.details.metrics.jev, 'reloaded-selector');
+  assert.equal(result.details.metrics.selector, 'reloaded-selector');
   assert(result.summary.includes('RELOAD_SENTINEL'));
   await session.prompt('/longfold status');
   assert.equal(JSON.parse(notifications.at(-1)).version, version);

@@ -8,6 +8,15 @@
     "che", "con", "dal", "dalla", "dei", "del", "della", "delle", "gli", "nel", "nella",
     "per", "sul", "sulla", "una", "uno", "deve", "non", "ora", "solo", "usa", "usare"
   ],
+  "recallRecent": [
+    "attuale", "attuali", "attualmente", "corrente", "correnti", "ultimo", "ultima", "ultimi", "ultime", "più recente",
+    "più recenti", "ora", "adesso", "al momento"
+  ],
+  "recallStatus": ["a che punto", "stato di", "stato del", "stato della"],
+  "recallOriginal": ["originale", "originario", "originaria", "iniziale", "inizialmente"],
+  "recallHistory": [
+    "primo", "prima", "precedente", "precedenti", "cronologia", "cronologico", "cronologicamente", "qual era"
+  ],
   "taskLead": ["il", "la", "lo", "attività", "ticket"],
   "taskLink": ["è", "è ancora"],
   "taskOpen": ["in attesa", "in corso", "riaperto", "riaperta"],

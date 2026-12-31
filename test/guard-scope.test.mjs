@@ -42,9 +42,9 @@ test("MCP execution, polling, searches, mixed and malformed inputs are never sta
     assert.equal(staticStop(args, { mode: "describe" }), false);
 });
 test("recall by fixed entry is static, phrase search is live", () => {
-  assert(staticStop({ id: "p", offset: 0 }, undefined, "jev_recall"));
+  assert(staticStop({ id: "p", offset: 0 }, undefined, "longfold_recall"));
   for (const input of [{ query: "x" }, { id: "p", query: "x" }, { id: "" }])
-    assert.equal(staticStop(input, undefined, "jev_recall"), false);
+    assert.equal(staticStop(input, undefined, "longfold_recall"), false);
 });
 
 const rules = readErrorRules(["tool_not_found", "server_not_found", "server_disabled"]

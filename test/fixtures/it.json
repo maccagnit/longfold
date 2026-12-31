@@ -1,6 +1,15 @@
 {
   "before": "prima riga",
   "after": "altre righe",
+  "recall": {
+    "current": "Qual è lo stato attuale del rilascio?",
+    "other": "Indica la configurazione corrente.",
+    "latest": "Qual è l’ultima decisione presa per il rilascio?",
+    "both": "Confronta il valore attuale con quello originario.",
+    "originalOnly": "Qual era lo stato del rilascio iniziale?",
+    "history": "Confronta la decisione iniziale con quella attuale.",
+    "neutral": "Controlla il registro dell'operazione."
+  },
   "task": {
     "pending": "Il report mensile è in attesa.",
     "blocked": "Errore: report mensile bloccato per un conflitto.",

@@ -16,11 +16,13 @@ The `pi-longfold` package includes two independent extensions.
 - **Context compaction** (`index.ts`) keeps user requests, constraints and selected evidence from messages and tool results. Large requests become labelled excerpts. Selection runs locally unless you configure [TypeSafe Jev](https://docs.typesafe.ai/introduction/quickstart), an optional service that receives up to one request per compaction.
 - **Tool guards** (`loop-guard.ts`) stop a fourth identical call after three identical errors and provide `/loop-recover`. You can also filter stale `thinking` blocks for specific models.
 
-**New in 0.3.5** — Checkpoints can keep recent reports for up to eight named tasks, including completed, blocked and reopened work. Each report links back to its source. Short follow-ups to important instructions also get priority. See [task updates](#task-updates) and the [40-compaction benchmark](bench/memory/README.md). [Changelog](CHANGELOG.md)
+**New in 0.4.1** — Ask for the original and current values together and `longfold_recall` can show both ends of a long search on the first page. It skips the active question and keeps earlier questions searchable. See [history search](#history-search) and [upgrade instructions](#upgrading-an-existing-installation).
+
+Checkpoints also track [updates to up to eight named tasks](#task-updates), including completed, blocked and reopened work. See the [40-compaction benchmark](bench/memory/README.md) and [changelog](CHANGELOG.md).
 
 ## Install
 
-Requires Node ≥ 22.19. Version 0.3.5 was tested with Pi 1.12.0 on macOS.
+Requires Node ≥ 22.19. Version 0.4.1 was tested with Pi 1.12.0 on macOS.
 
 ```sh
 pi install git:github.com/maccagnit/longfold
@@ -32,13 +34,15 @@ Both extensions are enabled after install. Toggle each one with `pi config` (sel
 
 **Use only one compactor.** Disable other compaction extensions (for example `billion-context`'s `pi-native.js`) before enabling `index.ts`. The extension stands down if it sees the `compress`/`decompress`/`acp_status` tools, but it can't detect every other compactor.
 
-### Upgrading from Pi Jev Compact
+### Upgrading an existing installation
 
-Longfold is the same project. Keep only one copy enabled. If your installation tracks a Git tag, that tag still contains the original code. Use the current branch for the Longfold commands.
+Use one copy of Longfold. Disable the previous package before enabling the new one. An older Git tag keeps its original commands.
 
-- Use `/longfold status` after reloading. The previous `/jev-compact` command still works as an alias.
-- The extension reads `longfold.json` first and uses `pi-jev-compact.json` only if the new file is absent. It never rewrites either file.
-- Existing sessions need no conversion. The tool name `jev_recall` and the session format identifier `pi-jev-compact/v1` stay unchanged so old checkpoints still work. Recall works locally without a Jev key.
+- Rename your extension settings file to `longfold.json` in the Pi agent directory. Replace the previous history tool name with `longfold_recall` in allowlists, prompts and any `staticReadTools`, `permanentErrors` or `parameterGuard` rules. The old settings file and command aliases are no longer used.
+- Keep the optional TypeSafe key where it is. If you disabled the selector with `"typesafeApiKeyFile": ""`, carry that setting over before you reload. The `TYPESAFE_API_KEY` environment variable still takes precedence.
+- Run `/reload`, then `/longfold status`. Check the guard counts and `selectorKey` before continuing.
+- New checkpoints use `longfold/v1`. Existing sessions are never rewritten. An older checkpoint is treated as prior summary text, so its structured task state may need to be rebuilt. Use `longfold_recall` to search original messages or read a known entry ID, even if an old checkpoint suggests a different tool name.
+- Search excludes earlier lookup calls and their results when a saved checkpoint identifies the former tool. You can still read these entries by ID. With no identifying checkpoint, a search can also return those copies.
 
 For an existing Git clone, update its remote with `git remote set-url origin https://github.com/maccagnit/longfold.git`.
 
@@ -59,7 +63,7 @@ A key file is the more reliable choice: it works in the TUI, in `pi -p`, and whe
 mkdir -p ~/.config/jev && (umask 077 && printf '%s' 'YOUR_KEY' > ~/.config/jev/typesafe.key)
 ```
 
-`/longfold status` shows where the key came from (`jevKey`: `env`, `file`, `none`, `file_empty` or `file_unreadable`). Each checkpoint records what happened in `details.metrics.jev`: `ok`, `missing_key`, `timeout`, `unavailable` or `input_budget`. Without a key, the extension keeps every selected excerpt (local mode).
+`/longfold status` shows where the key came from (`selectorKey`: `env`, `file`, `none`, `file_empty` or `file_unreadable`). Each checkpoint records what happened in `details.metrics.selector`: `ok`, `missing_key`, `timeout`, `unavailable` or `input_budget`. Without a key, the extension keeps every selected excerpt (local mode).
 
 ### Config file
 
@@ -86,7 +90,7 @@ The usual guard still stops a fourth identical failed call. The three optional g
 ```json
 {
   "guardModels": ["local/first", "remote/second"],
-  "staticReadTools": ["read_snapshot", "mcp", "jev_recall"],
+  "staticReadTools": ["read_snapshot", "mcp", "longfold_recall"],
   "permanentErrors": [
     { "tool": "mcp", "mcpError": "tool_not_found", "maxFailures": 2 },
     { "tool": "preview_patch", "message": "Snapshot expired", "scope": ["snapshotId"], "maxFailures": 2 }
@@ -105,7 +109,7 @@ The usual guard still stops a fourth identical failed call. The three optional g
 
 `guardModels` selects exact `provider/model-id` pairs for these three guards at each call. Omit it to use configured rules on all models. An empty list turns them off. The baseline failure guard and `stripThinkingModels` keep their own behavior.
 
-When using **pi-mcp-adapter**, `mcp` serves many operations. Only successful `describe` and `instructions` requests count as static. Calls, searches and polling can repeat. For `jev_recall`, only reading an entry by ID counts. Remove `mcp` from `staticReadTools` before downgrading to 0.3.3, which treats the whole gateway as a single tool.
+When using **pi-mcp-adapter**, `mcp` serves many operations. Only successful `describe` and `instructions` requests count as static. Calls, searches and polling can repeat. For `longfold_recall`, only reading an entry by ID counts. Remove `mcp` from `staticReadTools` before downgrading to 0.3.3, which treats the whole gateway as a single tool.
 
 The `mcpError` rule accepts `tool_not_found`, `server_not_found` or `server_disabled` from the adapter's structured result. It tracks the operation, requested name and server. A corrected name or different server gets a fresh attempt. Use `mcpTool` to check a single field inside the selected tool's `args` object or JSON string. Free-form content and nested tool calls are left alone.
 
@@ -127,20 +131,28 @@ Ordinary compaction keeps Pi's trigger and boundary: it compacts when context ex
 /loop-recover          continue from before a repeated-failure loop, in a preserved copy
 ```
 
-The model gets one tool, `jev_recall`. It takes `query` (case-insensitive search, 6 matches per page) or `id` (the raw entry, in 4,000-character pages). Pass `nextOffset` as `offset` to continue. It works on the current branch, also after reopening a session.
+### History search
 
-Search follows branch order, oldest first. An exact phrase can also bring back user messages containing every query word on one line of up to 300 characters. For example, searching for “dispatch queue” can find “the queue for dispatch” even when an older message uses the exact phrase. Mixed results have `match: "mixed"` and label each hit `phrase` or `all_terms`. With no phrase hits, the broader all-terms search still covers other roles. Multi-word matching needs at least two distinct terms of two or more characters.
+The model gets one tool, `longfold_recall`. It takes `query` (case-insensitive search, 6 matches per page) or `id` (the raw entry, in 4,000-character pages). Pass `nextOffset` as `offset` to continue. It works on the current branch, also after reopening a session.
+
+Search uses the active user request to choose an order. It excludes that request from topic results. You can read it by ID immediately or search for it after the turn ends. Earlier questions remain searchable even when the wording is identical.
+
+- **Current state.** Recognized current-state questions start with the newest match. Historical, ambiguous and neutral questions start with the oldest.
+- **Original and current values.** For a question like “What was the original service limit and what is it now?”, search for `service limit`. If more than six entries match, the first page also shows the last matching entry in `latestMatch`. In newest-first order it shows the first one in `earliestMatch`. This extra excerpt has a source ID and role. It can be a question or a superseded claim, so check the source before treating it as a decision.
+- **Paging.** Set `order: "newest"` or `order: "oldest"` to override the default. Keep the same query and order across pages. The extra excerpt leaves `matches`, `total` and `nextOffset` unchanged. Its entry still appears on its regular page. If new matches arrive, restart at offset 0.
+
+An exact phrase can also bring back user messages containing every query word on one line of up to 300 characters. For example, searching for “dispatch queue” can find “the queue for dispatch” even when an older message uses the exact phrase. Mixed results have `match: "mixed"` and label each hit `phrase` or `all_terms`. With no phrase hits, the broader all-terms search still covers other roles. Multi-word matching needs at least two distinct terms of two or more characters.
 
 If mixed results span multiple pages, the first page includes `firstPhraseId` and `lastRelatedId`. These link to the earliest exact phrase and the latest additional user match. Neither identifies a verified decision. Check the message, its role and later changes.
 
 ## How a compaction works
 
 1. Pi's `session_before_compact` hook supplies the messages to replace and the boundary. Pi chooses the boundary, so tool calls and their results stay together.
-2. User requests are carried forward verbatim, newest last, while they total ≤ 6,000 estimated tokens. Above that limit, marked lines such as NOTE, CORRECTION, must and never get priority, newest first. Up to 600 tokens of the remaining space can go to short follow-ups on the same topics. Recent requests then get their first and last lines or their full text. Excerpts carry the source entry ID. Omitted requests remain available through `jev_recall`. This step runs locally with or without a Jev key.
+2. User requests are carried forward verbatim, newest last, while they total ≤ 6,000 estimated tokens. Above that limit, marked lines such as NOTE, CORRECTION, must and never get priority, newest first. Up to 600 tokens of the remaining space can go to short follow-ups on the same topics. Recent requests then get their first and last lines or their full text. Excerpts carry the source entry ID. Omitted requests remain available through `longfold_recall`. This step runs locally with or without a Jev key.
 3. Up to 8 candidate excerpts (complete lines, ≤ 800 characters each) are chosen locally from recent material, matches with the current request, task reports, errors and decisions.
 4. With a key, Jev classifies each candidate as KEEP / SUMMARIZE / ARCHIVE / UNCERTAIN. ARCHIVE is applied only at probability ≥ 0.9. Only the shortened current request and the candidates are sent, after best-effort credential redaction (PEM keys, bearer/basic auth, `key/token/password/secret` assignments including JSON, `sk-`/`ts_`, AWS, GitHub, Slack, Google keys, JWTs, URL credentials). This is not a DLP guarantee.
 5. The checkpoint targets 2,400 estimated tokens (UTF-8 bytes / 3, about 25% above real tokens for code). An extractive checkpoint can use up to 600 extra tokens for current task reports. A separate rule can preserve user requests or an earlier summary intact (about 7.7k at most in the stress test). The allowances do not stack. Every checkpoint must free ≥ 512 tokens and ≥ 30% of the span it replaces.
-6. If no valid checkpoint can be built (for example too little to reclaim) or the extension fails, Pi's native compaction runs in the same request. Only a user abort cancels. Each fall-through is saved in the session as a `pi-jev-compact-fallback` custom entry (not sent to the model) with the reason, because notices aren't visible in `pi -p`.
+6. If no valid checkpoint can be built (for example too little to reclaim) or the extension fails, Pi's native compaction runs in the same request. Only a user abort cancels. Each fall-through is saved in the session as a `longfold-fallback` custom entry (not sent to the model) with the reason, because notices aren't visible in `pi -p`.
 
 ### How follow-ups are selected
 
@@ -154,7 +166,7 @@ A short user statement such as “The invoice export is pending”, “OPS-42: b
 
 A tool can update an existing topic when its report and success or failure flag agree. The compactor skips common read and search tools and its own recall results. For an MCP gateway it checks the paired call to identify the operation. Tool names and text are imperfect clues. A completed patch may cover only part of the task.
 
-If a later short message mentions just one known topic but the transition is unclear, the checkpoint can show both the earlier report and the latest mention. Use the linked ID with `jev_recall` to check the source. The labels describe the latest recognized match. They do not establish the current state of the project.
+If a later short message mentions just one known topic but the transition is unclear, the checkpoint can show both the earlier report and the latest mention. Use the linked ID with `longfold_recall` to check the source. The labels describe the latest recognized match. They do not establish the current state of the project.
 
 Direct matching checks one line of up to 240 characters. Longer user requests can qualify an existing report if their opening sentence names the task and includes a status or a reopening action. A question asking to reopen a task counts only as a related message. The entire request must fit within 600 estimated tokens to earn this priority. Tool reports must fit within 150. Long logs, pronouns and paraphrases can leave an update unrecognized.
 
@@ -171,7 +183,7 @@ This is a one-off rescue for a session that is already too large. It makes two l
 ## Known limits
 
 - An extractive checkpoint loses active context. The originals can be recovered, but the model has to ask for them.
-- Unmarked details in old user requests can leave the checkpoint once the 6,000-token pin cap is reached; they stay recoverable through `jev_recall`.
+- Unmarked details in old user requests can leave the checkpoint once the 6,000-token pin cap is reached; they stay recoverable through `longfold_recall`.
 - `summary` mode has never produced an accepted summary from a local Qwen within its 20 s limit. Keep `fast` unless your model is fast.
 - Deleting the session file deletes the recoverable originals. `--no-session` sessions keep them only in memory.
 - Windows was last tested with 0.3.4 and Pi 1.5.2. Linux remains unverified.
@@ -183,6 +195,7 @@ This is a one-off rescue for a session that is already too large. It makes two l
 Compaction uses all dictionaries in [languages/](languages/) together, so one conversation can mix languages. To add a language, create a JSON file, register it in [languages/index.ts](languages/index.ts) and add examples under [test/fixtures/](test/fixtures/). Keep code, comments and test descriptions in English.
 
 - `pin` lists phrases that flag important user instructions. Matching uses the existing JavaScript word boundaries.
+- `recallRecent` and `recallOriginal` mark explicit references to the two ends of a history. `recallStatus` and `recallHistory` guide ordering for broader requests. Only an explicit cue for each end triggers the extra excerpt. These rules read the active user request and leave the search text intact.
 - `topicSkip` lists common lowercase words to ignore when matching follow-ups. Topic matching also skips words shorter than three characters and standalone ASCII numbers.
 - The `task*` lists describe short reports, requests to reopen work, status words, exclusions and scope qualifiers. The subject matcher accepts up to four words and preserves scoped identifiers such as `sync-east`.
 - `init`, `excerpt` and `candidate` provide substring hints for initial recovery, excerpt selection and ranking. Omit unused lists.

@@ -9,7 +9,7 @@ export function repeatedStaticRead(branch, event, tools = []) {
   const gateway = event.toolName === "mcp";
   const mode = gateway ? mcpTarget(event.input)?.mode : undefined;
   if (gateway && mode !== "describe" && mode !== "instructions") return false;
-  if (event.toolName === "jev_recall") {
+  if (event.toolName === "longfold_recall") {
     // Search results change as the conversation grows. Only a fixed entry is static.
     const input = event.input;
     if (typeof input?.id !== "string" || !input.id.trim() ||

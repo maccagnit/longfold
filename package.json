@@ -1,6 +1,6 @@
 {
   "name": "pi-longfold",
-  "version": "0.3.5",
+  "version": "0.4.1",
   "private": true,
   "type": "module",
   "description": "Longfold for Pi. Local context compaction with searchable session history and optional tool guards.",
@@ -18,7 +18,7 @@
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "test:integration": "node scripts/integration.mjs && node scripts/init-integration.mjs && node scripts/reload-integration.mjs && node scripts/loop-integration.mjs && node scripts/static-read-integration.mjs && node scripts/permanent-error-integration.mjs && node scripts/parameter-integration.mjs && node scripts/guard-scope-integration.mjs",
-    "test:live": "node scripts/live-jev.mjs"
+    "test:live": "node scripts/live-selector.mjs"
   },
   "engines": { "node": ">=22.19.0" }
 }

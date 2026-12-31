@@ -69,7 +69,7 @@ test("follow-ups share the existing cap and never evict a protected line", () =>
   const updates = marked.map((_, i) => pin("new" + i, "Move service-" + i + " traffic to Nimbus."));
   const full = boundPins([...marked, ...updates]);
   assert.deepEqual(full.filter(p => !p.omitted), marked);
-  assert.match(full[0].text, /jev_recall/);
+  assert.match(full[0].text, /longfold_recall/);
   // With competing updates, reserve at most one normal request's allowance.
   const kept = boundPins([...marked.slice(0, 20), ...updates.map(p => pin(p.ref, p.text.padEnd(450))), ...pressure]);
   assert.equal(kept.filter(p => p.ref?.startsWith("rule")).length, 20);
@@ -90,7 +90,7 @@ test("a checkpoint from an older session carries a later user change across repe
       messagesToSummarize: fresh.map(e => e.message), turnPrefixMessages: [],
       previousSummary: prior.summary, firstKeptEntryId: "tail", tokensBefore: 48000,
     } });
-    assert.equal(compaction.details.metrics.jevRequests, 0);
+    assert.equal(compaction.details.metrics.selectorRequests, 0);
     assert.deepEqual(compaction.details.state.pins.filter(p => p.ref === update.id).map(p => p.text), [en.update]);
     assert.ok(compaction.summary.includes(en.initial));
     assert.ok(compaction.summary.indexOf(en.initial) < compaction.summary.indexOf(en.update));
@@ -117,7 +117,7 @@ test("a phrase hit and the question itself cannot hide a reworded user change", 
 
 test("mixed recall pages stay ordered, bounded and free of duplicate hits and tool echoes", () => {
   const branch = Array.from({ length: 15 }, (_, i) => user("id" + i, i % 2 ? en.initial : en.update));
-  branch.splice(4, 0, { type: "message", id: "recall", message: { role: "toolResult", toolName: "jev_recall", content: en.query } });
+  branch.splice(4, 0, { type: "message", id: "recall", message: { role: "toolResult", toolName: "longfold_recall", content: en.query } });
   const ids = [];
   for (const [offset, nextOffset] of [[0, 6], [6, 12], [12, null], [22, null]]) {
     const result = recall(branch, { query: en.query, offset });
