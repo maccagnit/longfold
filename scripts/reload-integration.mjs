@@ -7,7 +7,18 @@ import { sdk } from './pi-sdk.mjs';
 const dir = await mkdtemp(join(tmpdir(), 'longfold-hot-reload-'));
 let session;
 const key = process.env.TYPESAFE_API_KEY;
-delete process.env.TYPESAFE_API_KEY;
+const agentDir = process.env.PI_CODING_AGENT_DIR;
+const originalFetch = globalThis.fetch;
+process.env.PI_CODING_AGENT_DIR = dir;
+process.env.TYPESAFE_API_KEY = 'synthetic';
+let selectorCalls = 0;
+globalThis.fetch = async (_, options) => {
+  selectorCalls++;
+  assert.equal(options.headers.Authorization, 'Bearer synthetic');
+  const { questions } = JSON.parse(options.body);
+  const answer = { type: 'choice', choice: 'KEEP', confidence: 1, probabilities: { KEEP: 1, SUMMARIZE: 0, ARCHIVE: 0, UNCERTAIN: 0 } };
+  return { ok: true, json: async () => ({ answers: Object.fromEntries(Object.keys(questions).map(k => [k, answer])) }) };
+};
 try {
   const extensionDir = join(dir, 'extension'); await mkdir(extensionDir);
   await cp(resolve('languages'), join(extensionDir, 'languages'), { recursive: true });
@@ -51,28 +62,50 @@ try {
   // Later edits must also reload: init, ordinary compactor and transitive selector.
   await writeFile(join(extensionDir, 'init.ts'), sources.init.replace('contextWindow * 0.45', 'contextWindow * 0.44'));
   await writeFile(join(extensionDir, 'compact.ts'), sources.compact.replace('longfold/v1', 'reload-marker'));
-  await writeFile(join(extensionDir, 'selector.ts'), sources.selector.replace('status: "missing_key"', 'status: "reloaded-selector"'));
+  await writeFile(join(extensionDir, 'selector.ts'), sources.selector.replace('status: "disabled"', 'status: "reloaded-selector"'));
   await session.reload();
   assert((await init()).includes('/ 28835 tokens'), notifications.at(-1));
-  const manager = session.sessionManager;
-  manager.appendMessage({ role: 'user', content: 'Keep RELOAD_SENTINEL.', timestamp: Date.now() });
-  manager.appendMessage({ role: 'assistant', content: [{ type: 'toolCall', id: 'fixture', name: 'read', arguments: { path: '/fixture/output' } }],
-    api: 'openai-completions', provider: 'test', model: 'fixture', stopReason: 'toolUse', timestamp: Date.now(),
-    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } });
-  manager.appendMessage({ role: 'toolResult', toolCallId: 'fixture', toolName: 'read', content: [{ type: 'text', text: 'tool output\n'.repeat(1500) }], isError: false, timestamp: Date.now() });
-  manager.appendMessage({ role: 'user', content: 'Continue the task.', timestamp: Date.now() });
-  session.refreshContext();
-  const result = await session.compact();
+  const compactBatch = async callId => {
+    const manager = session.sessionManager;
+    manager.appendMessage({ role: 'user', content: 'Keep RELOAD_SENTINEL.', timestamp: Date.now() });
+    manager.appendMessage({ role: 'assistant', content: [{ type: 'toolCall', id: callId, name: 'read', arguments: { path: '/fixture/output' } }],
+      api: 'openai-completions', provider: 'test', model: 'fixture', stopReason: 'toolUse', timestamp: Date.now(),
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } });
+    manager.appendMessage({ role: 'toolResult', toolCallId: callId, toolName: 'read', content: [{ type: 'text', text: 'tool output\n'.repeat(1500) }], isError: false, timestamp: Date.now() });
+    manager.appendMessage({ role: 'user', content: 'Continue the task.', timestamp: Date.now() });
+    session.refreshContext();
+    return session.compact();
+  };
+  const result = await compactBatch('reload');
   assert.equal(result.details.engine, 'reload-marker');
   assert.equal(result.details.metrics.selector, 'reloaded-selector');
   assert(result.summary.includes('RELOAD_SENTINEL'));
-  await session.prompt('/longfold status');
-  assert.equal(JSON.parse(notifications.at(-1)).version, version);
+  const status = async () => { await session.prompt('/longfold status'); return JSON.parse(notifications.at(-1)); };
+  const initial = await status();
+  assert.equal(initial.version, version);
+  assert.equal(initial.jevEnabled, false);
+  assert.equal(initial.selectorKey, 'disabled');
+  assert.equal(selectorCalls, 0);
+  // Reload the real selector and toggle the flag without removing the environment key.
+  await writeFile(join(extensionDir, 'selector.ts'), sources.selector);
+  for (const jevEnabled of [true, false]) {
+    await writeFile(join(dir, 'longfold.json'), JSON.stringify({ jevEnabled }));
+    await session.reload();
+    const current = await status();
+    assert.equal(current.jevEnabled, jevEnabled);
+    assert.equal(current.selectorKey, jevEnabled ? 'env' : 'disabled');
+    const { metrics } = (await compactBatch(jevEnabled ? 'opt-in' : 'opt-out')).details;
+    assert.equal(metrics.selector, jevEnabled ? 'ok' : 'disabled');
+    assert.equal(metrics.selectorRequests, jevEnabled ? 1 : 0);
+    assert.equal(selectorCalls, 1);
+  }
   console.log(JSON.stringify({ node: process.version, sameProcess: true, legacyReloadFailureReproduced: true,
     migrationWithoutRestart: true, initReloads: true, compactReloads: true, transitiveSelectorReloads: true,
-    visibleVersion: version, apiCalls: 0 }, null, 2));
+    visibleVersion: version, mockSelectorCalls: selectorCalls, apiCalls: 0 }, null, 2));
 } finally {
   session?.dispose();
+  globalThis.fetch = originalFetch;
+  if (agentDir === undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR = agentDir;
   if (key === undefined) delete process.env.TYPESAFE_API_KEY; else process.env.TYPESAFE_API_KEY = key;
   await rm(dir, { recursive: true, force: true });
 }

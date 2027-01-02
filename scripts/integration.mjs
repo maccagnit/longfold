@@ -64,6 +64,8 @@ try {
   assert.equal(result.details.engine,MARKER);assert.equal(calls,0);
   assert.match(result.summary,/longfold_recall/);
   assert.equal(result.details.metrics.mode,'extractive');
+  assert.equal(result.details.metrics.selector,'disabled');
+  assert.equal(result.details.metrics.selectorRequests,0);
   assert(result.summary.includes('ACCOUNT_0017'));assert(!result.summary.includes('OMITTED_POISON'));
   const after=sdk.buildSessionContext(manager.getBranch()).messages.reduce((s,m)=>s+estimateTokens(m),0);
   for (const entry of originals) assert.deepEqual(manager.getEntry(entry.id),entry);
@@ -80,6 +82,8 @@ try {
   await session.prompt('/longfold off');
   await session.prompt('/longfold summary');
   const second=await session.compact();assert.equal(calls,1);
+  assert.equal(second.details.metrics.selector,'disabled');
+  assert.equal(second.details.metrics.selectorRequests,0);
   assert(second.summary.includes('ACCOUNT_0017'));assert(second.summary.includes('INVOICE_991'));checkPairs();
   const found=await recall(manager,{query:'END_SENTINEL_3'});assert(found.total>=1);
   // Reload from the real persisted JSONL, recover an entry across both compactions.
@@ -124,7 +128,7 @@ try {
   assert.equal(fallbackManager.getBranch().filter(e=>e.type==='compaction').length,1);
   // The fall-through is recorded in the session (notices are invisible in print/json mode).
   const record=fallbackManager.getBranch().find(e=>e.type==='custom'&&e.customType==='longfold-fallback');
-  assert.deepEqual(record?.data,{version:JSON.parse(await readFile(resolve('package.json'),'utf8')).version,reason:'too_little_to_reclaim',selectorKey:'none'});
+  assert.deepEqual(record?.data,{version:JSON.parse(await readFile(resolve('package.json'),'utf8')).version,reason:'too_little_to_reclaim',selectorKey:'disabled'});
   // Pi <1.4 passed the model maxTokens to native summaries; 1.4 leaves it to the provider.
   assert.equal(outputLimits[0],1000);assert([4096,undefined].includes(outputLimits[1]));
   // Only a user's actual abort cancels the host; ordinary exceptions fall through.

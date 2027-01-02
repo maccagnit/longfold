@@ -13,16 +13,18 @@
 
 Il pacchetto `pi-longfold` comprende due estensioni indipendenti.
 
-- **Compattazione del contesto** (`index.ts`). Conserva richieste, vincoli e passaggi selezionati da messaggi e risultati degli strumenti. Le richieste molto lunghe diventano estratti contrassegnati. La selezione avviene in locale, salvo quando configuri [TypeSafe Jev](https://docs.typesafe.ai/introduction/quickstart), un servizio facoltativo che riceve al massimo una richiesta per compattazione.
+- **Compattazione del contesto** (`index.ts`). Conserva richieste, vincoli e passaggi selezionati da messaggi e risultati degli strumenti. Le richieste molto lunghe diventano estratti contrassegnati. La selezione avviene in locale, salvo quando attivi esplicitamente [TypeSafe Jev](https://docs.typesafe.ai/introduction/quickstart), un servizio facoltativo che riceve al massimo una richiesta per compattazione.
 - **Protezioni per gli strumenti** (`loop-guard.ts`). Bloccano la quarta chiamata identica dopo tre errori identici e offrono `/loop-recover`. Puoi anche filtrare i vecchi blocchi `thinking` per modelli specifici.
 
-**Novità della 0.4.1** — Se chiedi insieme il valore originale e quello attuale, `longfold_recall` può mostrare già sulla prima pagina il primo e l’ultimo risultato. Esclude la domanda in corso e mantiene ricercabili quelle precedenti. Vedi [ricerca nella cronologia](#ricerca-nella-cronologia) e [istruzioni di aggiornamento](#aggiornare-uninstallazione-esistente).
+**Novità della 0.4.2** — Jev è disattivato per impostazione predefinita, anche se è già presente una chiave. Vedi [configurazione](#configurazione) e [istruzioni di aggiornamento](#aggiornare-uninstallazione-esistente).
+
+Se chiedi insieme il valore originale e quello attuale, [`longfold_recall`](#ricerca-nella-cronologia) può mostrare già sulla prima pagina il primo e l’ultimo risultato. Esclude la domanda in corso e mantiene ricercabili quelle precedenti.
 
 I checkpoint conservano anche gli [aggiornamenti di un massimo di otto attività](#aggiornamenti-delle-attività), incluse quelle completate, bloccate e riaperte. Vedi [benchmark su 40 compattazioni](bench/memory/README.md) e [registro delle modifiche](CHANGELOG.md).
 
 ## Installazione
 
-Richiede Node ≥ 22.19. La versione 0.4.1 è stata verificata con Pi 1.12.0 su macOS.
+Richiede Node ≥ 22.19. La versione 0.4.2 è stata verificata con Pi 1.12.0 su macOS.
 
 ```sh
 pi install git:github.com/maccagnit/longfold
@@ -39,8 +41,8 @@ Dopo l'installazione entrambe le estensioni sono attive. Si attivano/disattivano
 Mantieni attiva una sola copia di Longfold. Disabilita il pacchetto precedente prima di attivare il nuovo. I vecchi tag Git conservano i comandi originali.
 
 - Rinomina il file delle impostazioni dell’estensione in `longfold.json` nella cartella agent di Pi. Sostituisci il nome del vecchio strumento con `longfold_recall` negli elenchi degli strumenti consentiti, nei prompt e nelle eventuali regole di `staticReadTools`, `permanentErrors` e `parameterGuard`. Il vecchio file e gli alias dei comandi non vengono più usati.
-- Lascia la chiave facoltativa di TypeSafe nella sua posizione attuale. Se hai disabilitato il selettore con `"typesafeApiKeyFile": ""`, copia questa impostazione prima di ricaricare. La variabile d’ambiente `TYPESAFE_API_KEY` mantiene la precedenza.
-- Esegui `/reload` e poi `/longfold status`. Controlla il numero di regole attive e `selectorKey` prima di continuare.
+- Puoi lasciare la chiave TypeSafe dov’è. Per continuare a usare Jev dopo l’aggiornamento aggiungi `"jevEnabled": true` a `longfold.json`. La sola presenza della chiave non attiva più il servizio.
+- Esegui `/reload` e poi `/longfold status`. Controlla il numero di regole attive, `jevEnabled` e `selectorKey` prima di continuare.
 - I nuovi checkpoint usano `longfold/v1`. Le sessioni esistenti restano intatte. Il testo di un vecchio checkpoint viene trattato come riepilogo precedente, quindi può essere necessario ricostruire lo stato strutturato delle attività. Usa `longfold_recall` per cercare i messaggi originali o leggerli tramite ID, anche se un vecchio checkpoint suggerisce un altro strumento.
 - Se un checkpoint identifica il vecchio strumento, la ricerca esclude le sue chiamate e risposte. Puoi comunque leggerle per ID. Senza un checkpoint che le identifichi, anche queste copie possono comparire nei risultati.
 
@@ -50,20 +52,24 @@ Per una copia Git esistente aggiorna il remote con `git remote set-url origin ht
 
 Tutto è facoltativo. Senza configurazione il compattatore lavora in modalità locale e la protezione non filtra alcun modello.
 
-### Chiave TypeSafe Jev
+### Selezione facoltativa con TypeSafe Jev
 
-A ogni compattazione la chiave viene cercata in quest'ordine:
+Per attivare Jev imposta `"jevEnabled": true` in `longfold.json`. Per la selezione locale ometti il flag o impostalo su `false`. Esegui `/reload` dopo ogni modifica. Il flag vale sia in modalità fast sia in modalità summary. In modalità summary il riepilogo viene comunque richiesto al modello attivo. `/longfold init` rimane sempre locale.
 
-1. variabile d'ambiente `TYPESAFE_API_KEY` del processo Pi;
-2. un file con la chiave: per default `~/.config/jev/typesafe.key`, oppure il percorso in `typesafeApiKeyFile` (contenuto = chiave; gli spazi esterni vengono ignorati).
+Quando è attivo, Jev può ricevere la richiesta corrente abbreviata e fino a otto estratti per compattazione. Il mascheramento dei dati sensibili è parziale. Longfold cerca la chiave nel seguente ordine.
 
-Il file è la scelta più affidabile: funziona nel TUI, con `pi -p` e quando Pi viene avviato da un altro programma che non eredita l'ambiente della shell. Su un nuovo computer basta creare il file predefinito. Tenerlo privato:
+1. La variabile d’ambiente `TYPESAFE_API_KEY` del processo Pi.
+2. Il file `~/.config/jev/typesafe.key` o quello indicato in `typesafeApiKeyFile`. Longfold ignora gli spazi iniziali e finali.
+
+Il file funziona anche quando Pi viene avviato da un programma che non eredita le variabili d’ambiente della shell. Mantieni il file privato.
 
 ```sh
 mkdir -p ~/.config/jev && (umask 077 && printf '%s' 'LA_TUA_CHIAVE' > ~/.config/jev/typesafe.key)
 ```
 
-`/longfold status` mostra l'origine della chiave (`selectorKey`: `env`, `file`, `none`, `file_empty`, `file_unreadable`). Ogni checkpoint registra l'esito in `details.metrics.selector`: `ok`, `missing_key`, `timeout`, `unavailable` o `input_budget`. Senza chiave tutti gli estratti selezionati vengono conservati (modalità locale).
+`/longfold status` mostra il valore attuale di `jevEnabled`. Con Jev disattivato, `selectorKey` vale `disabled`. Longfold non cerca la chiave e non invia richieste a Jev. Con Jev attivato, `selectorKey` può valere `env`, `file`, `none`, `file_empty` o `file_unreadable`. In assenza di una chiave utilizzabile la selezione rimane locale.
+
+`last.selector` descrive l’ultimo checkpoint e può differire dalla configurazione attuale. I checkpoint ordinari registrano `disabled`, `missing_key`, `no_candidates`, `ok`, `timeout`, `unavailable` o `input_budget` in `details.metrics.selector`.
 
 ### File di configurazione
 
@@ -71,14 +77,15 @@ Percorso: `<cartella agent di Pi>/longfold.json`, di norma `~/.pi/agent/longfold
 
 ```json
 {
-  "typesafeApiKeyFile": "~/secrets/typesafe.key",
+  "jevEnabled": false,
   "stripThinkingModels": ["my-llama-cpp/qwen*"]
 }
 ```
 
 | Chiave | Default | Significato |
 |---|---|---|
-| `typesafeApiKeyFile` | `~/.config/jev/typesafe.key` | File con la chiave TypeSafe, usato se `TYPESAFE_API_KEY` non è impostata. `~` viene espanso. Se il file predefinito manca si usa la modalità locale. |
+| `jevEnabled` | `false` | Imposta `true` per consentire la selezione tramite Jev. Valori di altro tipo, inclusa la stringa `"true"`, lasciano Jev disattivato e generano un avviso di configurazione. |
+| `typesafeApiKeyFile` | `~/.config/jev/typesafe.key` | File usato solo se Jev è attivo e `TYPESAFE_API_KEY` non è impostata. `~` viene espanso. |
 | `stripThinkingModels` | `[]` | Pattern `provider/model-id` (jolly `*`). Per questi modelli la protezione esclude i `thinking` precedenti dalla richiesta, senza modificare la sessione salvata. Ha aiutato un Qwen locale a uscire da un ciclo di 112 chiamate ([docs/INCIDENT-2026-10-04.md](docs/INCIDENT-2026-10-04.md)). |
 
 Un file malformato non impedisce l'avvio di Pi: si usano i default e `/longfold status` riporta `configError`.
@@ -122,7 +129,7 @@ La compattazione ordinaria mantiene soglia e confine di Pi: compatta oltre `cont
 ## Comandi e tool
 
 ```text
-/longfold status       versione, modalità, origine della chiave, conflitti, metriche dell'ultimo checkpoint
+/longfold status       versione, modalità, flag Jev, origine della chiave, conflitti, metriche dell'ultimo checkpoint
 /longfold fast         default: checkpoint estrattivo, nessuna chiamata generativa
 /longfold summary      aggiunge una chiamata limitata di riepilogo al modello attivo (se fallisce torna a fast)
 /longfold off          restituisce la compattazione a Pi in questo processo (on la riattiva)
@@ -148,9 +155,9 @@ Se i risultati misti occupano più pagine, la prima include `firstPhraseId` e `l
 ## Come funziona una compattazione
 
 1. L'hook `session_before_compact` di Pi fornisce i messaggi da sostituire e il confine. Il confine lo sceglie Pi, quindi le chiamate ai tool restano insieme ai loro risultati.
-2. Le richieste dell'utente restano testuali, dalla più vecchia alla più recente, fino a 6.000 token stimati. Oltre questo limite hanno priorità le righe marcate, come NOTA, CORREZIONE e VINCOLO, a partire dalle più recenti. Fino a 600 token dello spazio residuo possono andare a brevi aggiornamenti sugli stessi argomenti. Le richieste più recenti ricevono quindi le prime e ultime righe o il testo completo. Ogni estratto riporta l'ID dell'originale. Le richieste omesse restano recuperabili con `longfold_recall`. Questo passaggio è locale anche con la chiave Jev.
+2. Le richieste dell'utente restano testuali, dalla più vecchia alla più recente, fino a 6.000 token stimati. Oltre questo limite hanno priorità le righe marcate, come NOTA, CORREZIONE e VINCOLO, a partire dalle più recenti. Fino a 600 token dello spazio residuo possono andare a brevi aggiornamenti sugli stessi argomenti. Le richieste più recenti ricevono quindi le prime e ultime righe o il testo completo. Ogni estratto riporta l'ID dell'originale. Le richieste omesse restano recuperabili con `longfold_recall`. Questo passaggio è locale anche con Jev attivo.
 3. Il compattatore sceglie localmente fino a 8 estratti candidati (righe complete, ≤ 800 caratteri) tra materiale recente, corrispondenze con la richiesta corrente, aggiornamenti delle attività, errori e decisioni.
-4. Con la chiave, Jev classifica ogni candidato come KEEP / SUMMARIZE / ARCHIVE / UNCERTAIN. ARCHIVE si applica solo con probabilità ≥ 0,9. Vengono inviati solo la richiesta corrente abbreviata e gli estratti candidati, dopo una redazione di credenziali comuni (chiavi PEM, bearer/basic, assegnazioni `key/token/password/secret` anche in JSON, `sk-`/`ts_`, chiavi AWS, GitHub, Slack, Google, JWT, credenziali negli URL). Non è una garanzia DLP.
+4. Se attivato esplicitamente e con una chiave disponibile, Jev classifica ogni candidato come KEEP / SUMMARIZE / ARCHIVE / UNCERTAIN. ARCHIVE si applica solo con probabilità ≥ 0,9. Vengono inviati solo la richiesta corrente abbreviata e gli estratti candidati, dopo una redazione di credenziali comuni (chiavi PEM, bearer/basic, assegnazioni `key/token/password/secret` anche in JSON, `sk-`/`ts_`, chiavi AWS, GitHub, Slack, Google, JWT, credenziali negli URL). Non è una garanzia DLP.
 5. Il checkpoint punta a 2.400 token stimati (byte UTF-8 / 3, circa il 25% sopra i token reali per il codice). In modalità estrattiva può usare fino a 600 token in più per le segnalazioni correnti delle attività. Una regola separata permette di conservare intere le richieste dell'utente o un riepilogo precedente (al massimo circa 7,7k nel test di stress). I due margini non si sommano. Ogni checkpoint deve liberare ≥ 512 token e ≥ 30% del tratto sostituito.
 6. Se non si può costruire un checkpoint valido (per esempio troppo poco da recuperare) o l'estensione fallisce, nella stessa richiesta parte la compattazione nativa di Pi. Solo un'interruzione dell'utente annulla. Ogni passaggio al nativo viene salvato nella sessione come voce `longfold-fallback` (non inviata al modello) con il motivo, perché in `pi -p` le notifiche non sono visibili.
 

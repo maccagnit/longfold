@@ -18,7 +18,7 @@ COMMON="--no-skills --no-context-files --no-prompt-templates"
 # Pi native compaction only (loop guard kept for parity)
 python3 -I $R/bench/lctest.py session --pi --pi-model $M --name native --run-id native-1 \
   --pi-args "--no-extensions -e $R/loop-guard.ts $COMMON"
-# Longfold for Pi. Leave both the environment key and key file unset for local mode.
+# Longfold for Pi. Local selection is the default. Keep jevEnabled false for this run.
 python3 -I $R/bench/lctest.py session --pi --pi-model $M --name longfold --run-id longfold-1 \
   --pi-args "--no-extensions -e $R/index.ts -e $R/loop-guard.ts $COMMON"
 ```
@@ -26,6 +26,8 @@ python3 -I $R/bench/lctest.py session --pi --pi-model $M --name longfold --run-i
 Use a new `--run-id` each time: it names the Pi session. Run one job at a time if the model server has a single slot. Afterwards, check the mode each compaction actually ran in from the session file, not from the score. Look at `fromHook`, `details.engine`, `details.metrics.selector`, and `longfold-fallback` custom entries.
 
 Raw modes need `--base` and `--model` (or `LCTEST_BASE`/`LCTEST_MODEL`). They use `LCTEST_API_KEY`, or the key of `--auth-provider` in `~/.pi/agent/auth.json`.
+
+For comparisons with older versions, isolate credentials too. Versions through 0.4.1 can use Jev automatically when an environment key or key file is present. For a hosted comparison, explicitly enable Jev on the current version and verify `selector` is `ok` in each arm. Keep timeouts and local fallbacks separate.
 
 ## Coding-session benchmark
 

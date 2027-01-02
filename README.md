@@ -13,16 +13,18 @@
 
 The `pi-longfold` package includes two independent extensions.
 
-- **Context compaction** (`index.ts`) keeps user requests, constraints and selected evidence from messages and tool results. Large requests become labelled excerpts. Selection runs locally unless you configure [TypeSafe Jev](https://docs.typesafe.ai/introduction/quickstart), an optional service that receives up to one request per compaction.
+- **Context compaction** (`index.ts`) keeps user requests, constraints and selected evidence from messages and tool results. Large requests become labelled excerpts. Selection runs locally unless you explicitly enable [TypeSafe Jev](https://docs.typesafe.ai/introduction/quickstart), an optional service that receives up to one request per compaction.
 - **Tool guards** (`loop-guard.ts`) stop a fourth identical call after three identical errors and provide `/loop-recover`. You can also filter stale `thinking` blocks for specific models.
 
-**New in 0.4.1** — Ask for the original and current values together and `longfold_recall` can show both ends of a long search on the first page. It skips the active question and keeps earlier questions searchable. See [history search](#history-search) and [upgrade instructions](#upgrading-an-existing-installation).
+**New in 0.4.2** — Jev is off by default, even if a key is already available. See [configuration](#configuration) and [upgrade instructions](#upgrading-an-existing-installation).
+
+Ask for the original and current values together and [`longfold_recall`](#history-search) can show both ends of a long search on the first page. It skips the active question and keeps earlier questions searchable.
 
 Checkpoints also track [updates to up to eight named tasks](#task-updates), including completed, blocked and reopened work. See the [40-compaction benchmark](bench/memory/README.md) and [changelog](CHANGELOG.md).
 
 ## Install
 
-Requires Node ≥ 22.19. Version 0.4.1 was tested with Pi 1.12.0 on macOS.
+Requires Node ≥ 22.19. Version 0.4.2 was tested with Pi 1.12.0 on macOS.
 
 ```sh
 pi install git:github.com/maccagnit/longfold
@@ -39,8 +41,8 @@ Both extensions are enabled after install. Toggle each one with `pi config` (sel
 Use one copy of Longfold. Disable the previous package before enabling the new one. An older Git tag keeps its original commands.
 
 - Rename your extension settings file to `longfold.json` in the Pi agent directory. Replace the previous history tool name with `longfold_recall` in allowlists, prompts and any `staticReadTools`, `permanentErrors` or `parameterGuard` rules. The old settings file and command aliases are no longer used.
-- Keep the optional TypeSafe key where it is. If you disabled the selector with `"typesafeApiKeyFile": ""`, carry that setting over before you reload. The `TYPESAFE_API_KEY` environment variable still takes precedence.
-- Run `/reload`, then `/longfold status`. Check the guard counts and `selectorKey` before continuing.
+- You can leave your TypeSafe key in place. To keep using Jev after upgrading, add `"jevEnabled": true` to `longfold.json`. A key alone no longer enables the service.
+- Run `/reload`, then `/longfold status`. Check the guard counts, `jevEnabled` and `selectorKey` before continuing.
 - New checkpoints use `longfold/v1`. Existing sessions are never rewritten. An older checkpoint is treated as prior summary text, so its structured task state may need to be rebuilt. Use `longfold_recall` to search original messages or read a known entry ID, even if an old checkpoint suggests a different tool name.
 - Search excludes earlier lookup calls and their results when a saved checkpoint identifies the former tool. You can still read these entries by ID. With no identifying checkpoint, a search can also return those copies.
 
@@ -50,20 +52,24 @@ For an existing Git clone, update its remote with `git remote set-url origin htt
 
 Everything is optional. With no configuration, the compactor runs in local mode and the loop guard filters no models.
 
-### TypeSafe Jev key
+### Optional TypeSafe Jev selection
 
-The key is looked up at each compaction, in this order:
+To enable Jev, set `"jevEnabled": true` in `longfold.json`. Leave the flag out or set it to `false` for local selection. Run `/reload` after changing the flag. Both fast and summary modes respect it. The separate summary call still uses your active model in summary mode. `/longfold init` always runs locally.
+
+When enabled, Jev can receive the shortened current request and up to eight candidate excerpts per compaction. Redaction is best effort. Longfold checks for a key in this order.
 
 1. The `TYPESAFE_API_KEY` environment variable of the Pi process.
 2. A key file: by default `~/.config/jev/typesafe.key`, or the path in `typesafeApiKeyFile` (config file below). The whole file is the key; surrounding whitespace is ignored.
 
-A key file is the more reliable choice: it works in the TUI, in `pi -p`, and when Pi is started by another tool that doesn't inherit your shell's environment. On a new machine, creating the default file is all the setup needed. Keep it private:
+A key file also works when Pi is started by a tool that doesn't inherit your shell environment. Keep the file private.
 
 ```sh
 mkdir -p ~/.config/jev && (umask 077 && printf '%s' 'YOUR_KEY' > ~/.config/jev/typesafe.key)
 ```
 
-`/longfold status` shows where the key came from (`selectorKey`: `env`, `file`, `none`, `file_empty` or `file_unreadable`). Each checkpoint records what happened in `details.metrics.selector`: `ok`, `missing_key`, `timeout`, `unavailable` or `input_budget`. Without a key, the extension keeps every selected excerpt (local mode).
+`/longfold status` shows the current `jevEnabled` flag. When off, `selectorKey` is `disabled`. Longfold skips key lookup and sends no requests to Jev. When on, `selectorKey` shows `env`, `file`, `none`, `file_empty` or `file_unreadable`. Without a usable key, selection stays local.
+
+`last.selector` describes the previous checkpoint and can differ from the current settings. Ordinary checkpoints record `disabled`, `missing_key`, `no_candidates`, `ok`, `timeout`, `unavailable` or `input_budget` in `details.metrics.selector`.
 
 ### Config file
 
@@ -71,14 +77,15 @@ Path: `<Pi agent dir>/longfold.json`, normally `~/.pi/agent/longfold.json`; `PI_
 
 ```json
 {
-  "typesafeApiKeyFile": "~/secrets/typesafe.key",
+  "jevEnabled": false,
   "stripThinkingModels": ["my-llama-cpp/qwen*"]
 }
 ```
 
 | Key | Default | Meaning |
 |---|---|---|
-| `typesafeApiKeyFile` | `~/.config/jev/typesafe.key` | File holding the TypeSafe key, used when `TYPESAFE_API_KEY` is unset. `~` is expanded. A missing default file just means local mode. |
+| `jevEnabled` | `false` | Set to `true` to allow hosted selection. Other types, including the string `"true"`, keep it off and report a configuration error. |
+| `typesafeApiKeyFile` | `~/.config/jev/typesafe.key` | Key file used only when Jev is enabled and `TYPESAFE_API_KEY` is unset. `~` is expanded. |
 | `stripThinkingModels` | `[]` | `provider/model-id` patterns (`*` wildcard). For these models, the loop guard drops earlier `thinking` blocks from the request projection. The saved session is unchanged. This helped a local Qwen escape a 112-call retry loop (see [docs/INCIDENT-2026-10-04.md](docs/INCIDENT-2026-10-04.md)). |
 
 A malformed file never stops Pi from starting: defaults apply, and `/longfold status` reports `configError`.
@@ -122,7 +129,7 @@ Ordinary compaction keeps Pi's trigger and boundary: it compacts when context ex
 ## Commands and tool
 
 ```text
-/longfold status       version, mode, key source, conflicts, metrics of the last checkpoint
+/longfold status       version, mode, Jev flag, key source, conflicts, last checkpoint metrics
 /longfold fast         default: extractive checkpoint, no generative call
 /longfold summary      add one bounded summary call to the active model (falls back to fast)
 /longfold off          hand compaction back to Pi for this process (on re-enables)
@@ -148,9 +155,9 @@ If mixed results span multiple pages, the first page includes `firstPhraseId` an
 ## How a compaction works
 
 1. Pi's `session_before_compact` hook supplies the messages to replace and the boundary. Pi chooses the boundary, so tool calls and their results stay together.
-2. User requests are carried forward verbatim, newest last, while they total ≤ 6,000 estimated tokens. Above that limit, marked lines such as NOTE, CORRECTION, must and never get priority, newest first. Up to 600 tokens of the remaining space can go to short follow-ups on the same topics. Recent requests then get their first and last lines or their full text. Excerpts carry the source entry ID. Omitted requests remain available through `longfold_recall`. This step runs locally with or without a Jev key.
+2. User requests are carried forward verbatim, newest last, while they total ≤ 6,000 estimated tokens. Above that limit, marked lines such as NOTE, CORRECTION, must and never get priority, newest first. Up to 600 tokens of the remaining space can go to short follow-ups on the same topics. Recent requests then get their first and last lines or their full text. Excerpts carry the source entry ID. Omitted requests remain available through `longfold_recall`. This step runs locally even when Jev is enabled.
 3. Up to 8 candidate excerpts (complete lines, ≤ 800 characters each) are chosen locally from recent material, matches with the current request, task reports, errors and decisions.
-4. With a key, Jev classifies each candidate as KEEP / SUMMARIZE / ARCHIVE / UNCERTAIN. ARCHIVE is applied only at probability ≥ 0.9. Only the shortened current request and the candidates are sent, after best-effort credential redaction (PEM keys, bearer/basic auth, `key/token/password/secret` assignments including JSON, `sk-`/`ts_`, AWS, GitHub, Slack, Google keys, JWTs, URL credentials). This is not a DLP guarantee.
+4. When explicitly enabled with a key, Jev classifies each candidate as KEEP / SUMMARIZE / ARCHIVE / UNCERTAIN. ARCHIVE is applied only at probability ≥ 0.9. Only the shortened current request and the candidates are sent, after best-effort credential redaction (PEM keys, bearer/basic auth, `key/token/password/secret` assignments including JSON, `sk-`/`ts_`, AWS, GitHub, Slack, Google keys, JWTs, URL credentials). This is not a DLP guarantee.
 5. The checkpoint targets 2,400 estimated tokens (UTF-8 bytes / 3, about 25% above real tokens for code). An extractive checkpoint can use up to 600 extra tokens for current task reports. A separate rule can preserve user requests or an earlier summary intact (about 7.7k at most in the stress test). The allowances do not stack. Every checkpoint must free ≥ 512 tokens and ≥ 30% of the span it replaces.
 6. If no valid checkpoint can be built (for example too little to reclaim) or the extension fails, Pi's native compaction runs in the same request. Only a user abort cancels. Each fall-through is saved in the session as a `longfold-fallback` custom entry (not sent to the model) with the reason, because notices aren't visible in `pi -p`.
 

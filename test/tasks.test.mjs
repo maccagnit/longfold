@@ -355,7 +355,7 @@ test("Local reports never expand the selector request or restore an archived can
     prompt = source;
     return { stopReason: "aborted" };
   };
-  const { compaction } = await compact(e, { activeGoal, key: "fake", fetchImpl, summarize });
+  const { compaction } = await compact(e, { activeGoal, jevEnabled: true, key: "fake", fetchImpl, summarize });
   assert.equal(compaction.details.metrics.selector, "ok");
   assert.equal(compaction.details.metrics.selectorRequests, 1);
   assert.ok(compaction.details.metrics.checkpointEstimate > 2400);
@@ -391,7 +391,7 @@ test("An optional selector can archive an update, while a fitting summary preser
       assert.equal(prompt.includes(done.content), choice !== "ARCHIVE");
       return { content: "Check the last report.", stopReason: "stop" };
     };
-    const c = await cut([pending, done], undefined, { key: "fake", fetchImpl, summarize });
+    const c = await cut([pending, done], undefined, { jevEnabled: true, key: "fake", fetchImpl, summarize });
     assert.equal(calls, 1);
     assert.equal(c.details.metrics.mode, "summary");
     latest(c, choice === "ARCHIVE" ? [] : [done.content]);

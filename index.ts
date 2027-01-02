@@ -7,7 +7,7 @@ import { compact, recall, messageText, MARKER, LIMITS } from "./compact.ts";
 import { prepareInit } from "./init.ts";
 import { guardsEnabled, loadConfig, resolveKey } from "./config.ts";
 
-const VERSION = "0.4.1";
+const VERSION = "0.4.2";
 
 export default function (pi: ExtensionAPI) {
   let enabled = true;
@@ -44,7 +44,8 @@ export default function (pi: ExtensionAPI) {
       else if (action === "fast" || action === "summary") { mode = action; enabled = true; }
       else if (action && action !== "status") { ctx.ui.notify("Usage: /longfold [init|status|fast|summary|on|off]", "warning"); return; }
       const latest = [...ctx.sessionManager.getBranch()].reverse().find(e => e.type === "compaction" && (e.details as any)?.engine === MARKER);
-      ctx.ui.notify(JSON.stringify({ version: VERSION, enabled, mode, conflict: conflicting(), selectorKey: resolveKey(config).source,
+      ctx.ui.notify(JSON.stringify({ version: VERSION, enabled, mode, conflict: conflicting(),
+        jevEnabled: config.jevEnabled, selectorKey: resolveKey(config).source,
         guards: { modelAllowed: guardsEnabled(config.guardModels, ctx.model),
           staticReadTools: config.staticReadTools?.length ?? 0, permanentErrors: config.permanentErrors?.length ?? 0,
           parameterGuard: config.parameterGuard?.length ?? 0 },
@@ -81,7 +82,7 @@ export default function (pi: ExtensionAPI) {
     try {
       const currentUser = [...ctx.sessionManager.buildSessionProjection().messages].reverse().find(m => m.role === "user");
       const result = await compact(event, {
-        key,
+        jevEnabled: config.jevEnabled, key,
         activeGoal: currentUser ? messageText(currentUser) : undefined,
         summarize: mode === "summary" && ctx.model ? async (prompt, signal) => {
           const stream = ctx.modelRegistry.streamSimple(ctx.model!, { messages: [{ role: "user", content: [{ type: "text", text: prompt }], timestamp: Date.now() }] },

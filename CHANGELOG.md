@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.2 — 2027-01-02
+
+### Optional Jev selection
+
+- Longfold now selects excerpts locally by default in both fast and summary modes. Existing keys no longer enable TypeSafe Jev automatically. To use the hosted selector, set `"jevEnabled": true` in `longfold.json`, provide a key and run `/reload`.
+- With Jev off, Longfold skips key lookup and sends no selector requests. A missing or invalid flag keeps Jev off. Other valid settings still apply if the flag has the wrong type.
+- `/longfold status` shows `jevEnabled` and reports `selectorKey: "disabled"` when off. New checkpoints distinguish `disabled`, `missing_key` and `no_candidates`. Existing checkpoints and original messages stay unchanged.
+
 ## 0.4.1 — 2026-12-31
 
 ### History search

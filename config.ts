@@ -10,9 +10,9 @@ const expand = path => {
   }
   return path;
 };
-// Conventional key location, so a new machine needs only this file (chmod 600) and no config.
+// Only used after an explicit opt-in to hosted selection.
 export const DEFAULT_KEY_FILE = "~/.config/jev/typesafe.key";
-const DEFAULTS = Object.freeze({ stripThinkingModels: [], typesafeApiKeyFile: expand(DEFAULT_KEY_FILE) });
+const DEFAULTS = Object.freeze({ jevEnabled: false, stripThinkingModels: [], typesafeApiKeyFile: expand(DEFAULT_KEY_FILE) });
 
 const identifier = (s: unknown): s is string => typeof s === "string" &&
   /^[A-Za-z0-9._-]{1,255}$/.test(s) && !["__proto__", "constructor", "prototype"].includes(s);
@@ -69,6 +69,9 @@ export function loadConfig(agentDir) {
     if (error?.code !== "ENOENT") return { ...DEFAULTS, error: `${CONFIG_FILE}: ${error.message}` };
   }
   return {
+    jevEnabled: raw?.jevEnabled === true,
+    ...(raw?.jevEnabled !== undefined && typeof raw.jevEnabled !== "boolean"
+      ? { error: `${CONFIG_FILE}: jevEnabled must be a boolean` } : {}),
     ...(raw && Object.hasOwn(raw, "guardModels") ? {
       guardModels: Array.isArray(raw.guardModels) ? raw.guardModels.filter(p => typeof p === "string") : [],
     } : {}),
@@ -82,6 +85,7 @@ export function loadConfig(agentDir) {
 
 // The environment wins; the key file is read on demand so a rotated key needs no reload.
 export function resolveKey(config, env = process.env) {
+  if (config.jevEnabled !== true) return { key: undefined, source: "disabled" };
   if (env.TYPESAFE_API_KEY) return { key: env.TYPESAFE_API_KEY, source: "env" };
   if (!config.typesafeApiKeyFile) return { key: undefined, source: "none" };
   try {

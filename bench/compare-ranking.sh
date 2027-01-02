@@ -1,7 +1,8 @@
 #!/bin/sh
 # Compare v0.3.1 with the working tree using unmarked facts on one GPU at a time.
 # Usage: bench/compare-ranking.sh provider/model-id [--with-native]
-# To test the optional TypeSafe Jev selector on both versions, set TYPESAFE_API_KEY.
+# v0.3.1 uses any available key automatically. Isolate keys for a local comparison.
+# For Jev in both arms, set TYPESAFE_API_KEY and enable jevEnabled in longfold.json.
 set -eu
 MODEL=${1:?usage: compare-ranking.sh provider/model-id [--with-native]}
 REPO=$(cd "$(dirname "$0")/.." && pwd)

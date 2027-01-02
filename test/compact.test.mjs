@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compact, recall, makePlan, tokens, LIMITS, MARKER } from '../compact.ts';
 import { select, validChoice, redact, CRITERIA } from '../selector.ts';
+import { loadConfig, resolveKey, modelMatches, CONFIG_FILE } from '../config.ts';
 
 export function fixture(count = 30) {
   const messages = [{role:'user', content:'Fix /srv/ledger.py; preserve account ID 0017. Never deploy without approval.'}];
@@ -20,7 +21,7 @@ const goodSummary = async ()=>({content:[{type:'text',text:'Ledger work is in pr
 
 test('bounded checkpoint, exact requests, originals and native boundary unchanged',async()=>{
   const e=fixture(), before=structuredClone(e.branchEntries);let requests=0;
-  const r=await compact(e,{key:'fake',fetchImpl:fakeFetch('SUMMARIZE',p=>{requests++;assert(Object.keys(p.questions).length<=8);assert(JSON.stringify(p).length<=14000)}),summarize:goodSummary});
+  const r=await compact(e,{jevEnabled:true,key:'fake',fetchImpl:fakeFetch('SUMMARIZE',p=>{requests++;assert(Object.keys(p.questions).length<=8);assert(JSON.stringify(p).length<=14000)}),summarize:goodSummary});
   assert.equal(requests,1);assert(r.compaction.summary.includes(e.preparation.messagesToSummarize[0].content));
   assert.equal(r.compaction.firstKeptEntryId,'tail');assert.equal(r.compaction.usage.output,30);
   assert(tokens(r.compaction.summary)<=LIMITS.checkpointTokens);assert.deepEqual(e.branchEntries,before);
@@ -35,20 +36,39 @@ test('repeated compaction retains earlier user constraints',async()=>{
   assert(next.compaction.summary.includes('account ID 0017'));assert(next.compaction.summary.includes('invoice 991'));
   assert.equal(next.compaction.details.state.pins.length,2);
 });
-test('no key means no hosted call',async()=>{
-  const r=await compact(fixture(),{fetchImpl:()=>assert.fail('network call'),summarize:goodSummary});
+test('only an explicit Jev opt-in permits a request in fast or summary mode',async()=>{
+  let requests=0;
+  for (const summarize of [undefined,goodSummary]) {
+    const local=await compact(fixture(),{summarize});
+    for (const options of [{},{jevEnabled:false},{jevEnabled:'true'},{jevEnabled:1}]) {
+      const {compaction}=await compact(fixture(),{...options,key:'fake',summarize,fetchImpl:fakeFetch('ARCHIVE',()=>requests++)});
+      assert.equal(compaction.summary,local.compaction.summary);
+      assert.equal(compaction.details.metrics.selector,'disabled');
+      assert.equal(compaction.details.metrics.selectorRequests,0);
+      assert.equal(compaction.details.metrics.selectorInputTokens,0);
+    }
+  }
+  assert.equal(requests,0);
+});
+test('Jev enabled without a key reports the missing credential and stays local',async()=>{
+  const r=await compact(fixture(),{jevEnabled:true,fetchImpl:()=>assert.fail('network call'),summarize:goodSummary});
   assert.equal(r.compaction.details.metrics.selectorRequests,0);assert.equal(r.compaction.details.metrics.selector,'missing_key');
 });
+test('Jev enabled with a key and no candidates skips the request without reporting a missing key',async()=>{
+  const result=await select([],'goal',{jevEnabled:true,key:'fake',fetchImpl:()=>assert.fail('network call')});
+  assert.equal(result.status,'no_candidates');
+  assert.equal(result.requests,0);
+});
 test('Unavailable selector falls back without retries',async()=>{
-  let n=0;const r=await compact(fixture(),{key:'fake',fetchImpl:async()=>{n++;throw Error('down')},summarize:goodSummary});
+  let n=0;const r=await compact(fixture(),{jevEnabled:true,key:'fake',fetchImpl:async()=>{n++;throw Error('down')},summarize:goodSummary});
   assert.equal(n,1);assert.equal(r.compaction.details.metrics.selector,'unavailable');
 });
 test('Selector timeout is bounded; user abort propagates',async()=>{
   const fetchImpl=async(_,o)=>new Promise((_,reject)=>o.signal.addEventListener('abort',()=>reject(Error('abort')),{once:true}));
   const c=[{role:'toolResult',text:'evidence'}];
-  assert.equal((await select(c,'goal',{key:'fake',fetchImpl,timeoutMs:10})).status,'timeout');
+  assert.equal((await select(c,'goal',{jevEnabled:true,key:'fake',fetchImpl,timeoutMs:10})).status,'timeout');
   const controller=new AbortController();controller.abort();
-  await assert.rejects(()=>select(c,'goal',{key:'fake',fetchImpl,signal:controller.signal}));
+  await assert.rejects(()=>select(c,'goal',{jevEnabled:true,key:'fake',fetchImpl,signal:controller.signal}));
 });
 test('invalid probability distributions are rejected',()=>{
   assert(validChoice(answer()));assert(!validChoice({...answer(),confidence:NaN}));
@@ -56,7 +76,7 @@ test('invalid probability distributions are rejected',()=>{
   assert(!validChoice({...answer(),confidence:true}));
 });
 test('weak ARCHIVE decision cannot drop evidence',async()=>{
-  const r=await select([{role:'assistant',text:'fact'}],'goal',{key:'fake',fetchImpl:async()=>({ok:true,json:async()=>({answers:{r0:answer('ARCHIVE',0.7)}})})});
+  const r=await select([{role:'assistant',text:'fact'}],'goal',{jevEnabled:true,key:'fake',fetchImpl:async()=>({ok:true,json:async()=>({answers:{r0:answer('ARCHIVE',0.7)}})})});
   assert.deepEqual(r.choices,['SUMMARIZE']);
 });
 test('partial summary and invented quotes trigger exact fallback',async()=>{
@@ -67,13 +87,13 @@ test('partial summary and invented quotes trigger exact fallback',async()=>{
 });
 test('summary failure retains prior checkpoint and KEEP evidence',async()=>{
   const e=fixture();e.preparation.previousSummary='A previously validated result: balance=17';
-  const r=await compact(e,{key:'fake',fetchImpl:fakeFetch('KEEP'),summarize:async()=>{throw Error('down')}});
+  const r=await compact(e,{jevEnabled:true,key:'fake',fetchImpl:fakeFetch('KEEP'),summarize:async()=>{throw Error('down')}});
   assert.equal(r.compaction.details.metrics.mode,'extractive');assert(r.compaction.summary.includes('balance=17'));
   for (const c of makePlan(e).candidates) assert(r.compaction.summary.includes(c.text));
 });
 test('an oversized user request becomes a labelled excerpt instead of blocking compaction',async()=>{
   const e=fixture(0);e.preparation.messagesToSummarize[0].content='Do not remove this constraint. '.repeat(600);
-  const r=await compact(e,{key:'fake',fetchImpl:()=>assert.fail('network')});
+  const r=await compact(e,{jevEnabled:true,key:'fake',fetchImpl:()=>assert.fail('network')});
   assert(r.compaction);assert.equal(r.compaction.details.metrics.pins,'bounded');
   assert(r.compaction.summary.includes('[excerpt of user request e0, ~'));assert(r.compaction.summary.includes('Do not remove this constraint.'));
   assert(tokens(r.compaction.summary)<=LIMITS.pinTokensEach+200);
@@ -81,7 +101,7 @@ test('an oversized user request becomes a labelled excerpt instead of blocking c
 test('protected text that cannot fit even as an excerpt still cancels before API calls',async()=>{
   const e=fixture(0);e.preparation.messagesToSummarize[0].content='x'.repeat(2400);
   e.preparation.fileOps={written:Array.from({length:200},(_,i)=>`/srv/generated/file-${i}.py`)};
-  const r=await compact(e,{key:'fake',fetchImpl:()=>assert.fail('network'),summarize:()=>assert.fail('summary')});
+  const r=await compact(e,{jevEnabled:true,key:'fake',fetchImpl:()=>assert.fail('network'),summarize:()=>assert.fail('summary')});
   assert.equal(r.reason,'protected_text_exceeds_budget');assert(r.cancel);
 });
 test('pasted user turns keep their marked lines across repeated compactions',async()=>{
@@ -121,7 +141,7 @@ test('long lines are never presented as complete exact snippets',()=>{
 });
 test('hosted payload redacts common secrets and uses fixed endpoint',async()=>{
   const secret='https://user:password@example.com token=private-value Bearer abcdef';assert(!redact(secret).includes('private-value'));
-  await select([{role:'toolResult',text:secret}],'goal',{key:'key',fetchImpl:fakeFetch('SUMMARIZE',(p,o,url)=>{
+  await select([{role:'toolResult',text:secret}],'goal',{jevEnabled:true,key:'key',fetchImpl:fakeFetch('SUMMARIZE',(p,o,url)=>{
     assert.equal(url,'https://api.typesafe.ai/v1/systemone');assert.equal(o.redirect,'error');assert(!JSON.stringify(p).includes('private-value'));assert(!JSON.stringify(p).includes('user:password'));
   })});
 });
@@ -142,7 +162,7 @@ test('duplicate requests keep latest precedence',()=>{
   assert.deepEqual(makePlan(e).pins.map(p=>p.text),['Use B','Use A']);
 });
 test('Selector uses the current task rather than an obsolete compacted request',async()=>{
-  await compact(fixture(),{activeGoal:'NEW_TASK_X',key:'fake',fetchImpl:fakeFetch('KEEP',p=>assert.equal(p.state.goal,'NEW_TASK_X'))});
+  await compact(fixture(),{activeGoal:'NEW_TASK_X',jevEnabled:true,key:'fake',fetchImpl:fakeFetch('KEEP',p=>assert.equal(p.state.goal,'NEW_TASK_X'))});
 });
 test('modified/read file lists survive checkpoint with exact paths',async()=>{
   const e=fixture();e.preparation.fileOps={read:new Set(['/a','/b']),edited:new Set(['/a']),written:new Set(['/c'])};
@@ -157,7 +177,7 @@ test('non-shrinking prior checkpoint cancels without modifying history',async()=
 test('oversized mandatory KEEP evidence cancels rather than truncating it',async()=>{
   const e=fixture(0);e.preparation.messagesToSummarize.push(...Array.from({length:8},(_,i)=>({role:'toolResult',content:'x'.repeat(799)+i})));
   e.preparation.messagesToSummarize[0].content='constraint '.repeat(100);
-  const r=await compact(e,{key:'fake',fetchImpl:fakeFetch('KEEP')});assert.equal(r.reason,'fallback_exceeds_budget');
+  const r=await compact(e,{jevEnabled:true,key:'fake',fetchImpl:fakeFetch('KEEP')});assert.equal(r.reason,'fallback_exceeds_budget');
 });
 test('fast mode never calls the generation model and stays bounded over five compactions',async()=>{
   let previous;for(let i=0;i<5;i++){
@@ -224,21 +244,36 @@ test('file lists accumulate across Longfold compactions and the checkpoint shows
   assert(runs.at(-1).summary.includes('more, listed in the compaction entry'));
   assert(tokens(runs.at(-1).summary)<LIMITS.checkpointTokens+LIMITS.pinTokens);
 });
-test('config: missing file gives defaults, a broken file is reported, globs match provider/model',async()=>{
+test('disabled Jev never looks up an environment key or key file',()=>{
+  const config={jevEnabled:false,get typesafeApiKeyFile(){assert.fail('read key path')}};
+  const env={get TYPESAFE_API_KEY(){assert.fail('read environment key')}};
+  assert.deepEqual(resolveKey(config,env),{key:undefined,source:'disabled'});
+});
+test('config defaults keep Jev off, report invalid settings and match provider/model globs',async()=>{
   const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
   const { join } = await import('node:path');
   const { tmpdir } = await import('node:os');
-  const { loadConfig, resolveKey, modelMatches, CONFIG_FILE } = await import('../config.ts');
   const dir=await mkdtemp(join(tmpdir(),'longfold-config-'));
   try {
     assert.deepEqual(loadConfig(dir).stripThinkingModels,[]);
+    assert.equal(loadConfig(dir).jevEnabled,false);
     assert.equal(loadConfig(dir).typesafeApiKeyFile,join((await import('node:os')).homedir(),'.config/jev/typesafe.key'));
     assert.equal(CONFIG_FILE,'longfold.json');
     await writeFile(join(dir,CONFIG_FILE),'{broken');
     assert.match(loadConfig(dir).error,/longfold\.json/);
+    assert.equal(resolveKey(loadConfig(dir),{TYPESAFE_API_KEY:'fake'}).source,'disabled');
     assert.deepEqual(loadConfig(dir).stripThinkingModels,[]);
     await writeFile(join(dir,'key'),'  ts_file_key_value\n');
-    await writeFile(join(dir,CONFIG_FILE),JSON.stringify({stripThinkingModels:['home-qwen*/orcarouter-*'],typesafeApiKeyFile:join(dir,'key')}));
+    for (const jevEnabled of [undefined,false,'true',1,null]) {
+      await writeFile(join(dir,CONFIG_FILE),JSON.stringify({jevEnabled,typesafeApiKeyFile:join(dir,'key'),staticReadTools:['read']}));
+      const local=loadConfig(dir);
+      assert.equal(local.jevEnabled,false);
+      assert.deepEqual(local.staticReadTools,['read']);
+      if (jevEnabled !== undefined && jevEnabled !== false) assert.match(local.error,/jevEnabled/);
+      assert.deepEqual(resolveKey(local,{}),{key:undefined,source:'disabled'});
+      assert.equal(resolveKey(local,{TYPESAFE_API_KEY:'fake'}).source,'disabled');
+    }
+    await writeFile(join(dir,CONFIG_FILE),JSON.stringify({jevEnabled:true,stripThinkingModels:['home-qwen*/orcarouter-*'],typesafeApiKeyFile:join(dir,'key')}));
     const config=loadConfig(dir);
     assert(modelMatches(config.stripThinkingModels,{provider:'home-qwen-remote',id:'orcarouter-qwen3.8-27b'}));
     assert(!modelMatches(config.stripThinkingModels,{provider:'openai',id:'orcarouter-x'}));
@@ -246,9 +281,7 @@ test('config: missing file gives defaults, a broken file is reported, globs matc
     assert.deepEqual(resolveKey(config,{}),{key:'ts_file_key_value',source:'file'});
     assert.deepEqual(resolveKey(config,{TYPESAFE_API_KEY:'from-env'}),{key:'from-env',source:'env'});
     assert.equal(resolveKey({...config,typesafeApiKeyFile:join(dir,'missing')},{}).source,'file_unreadable');
-    assert.equal(resolveKey({stripThinkingModels:[]},{}).source,'none');
-    // The default file is optional: absent means no key, not an error. (Path forced to a missing file.)
-    assert.equal(resolveKey({...loadConfig(join(dir,'nowhere')),typesafeApiKeyFile:join(dir,'x')},{}).source,'file_unreadable');
+    assert.equal(resolveKey({jevEnabled:true,typesafeApiKeyFile:''},{}).source,'none');
   } finally { await rm(dir,{recursive:true,force:true}); }
 });
 test('redaction covers JSON keys and common provider token formats',()=>{
@@ -259,7 +292,7 @@ test('redaction covers JSON keys and common provider token formats',()=>{
 });
 test('code-heavy candidates are shortened to fit the selector payload',async()=>{
   const heavy='"\\\\"'.repeat(400);let sent;
-  const r=await select(Array.from({length:8},()=>({role:'toolResult',text:heavy})),'goal',{key:'fake',fetchImpl:fakeFetch('KEEP',p=>{sent=p})});
+  const r=await select(Array.from({length:8},()=>({role:'toolResult',text:heavy})),'goal',{jevEnabled:true,key:'fake',fetchImpl:fakeFetch('KEEP',p=>{sent=p})});
   assert.equal(r.status,'ok');assert(JSON.stringify(sent).length<=14000);
 });
 test('recall ignores its own calls and falls back to all-terms matching',()=>{

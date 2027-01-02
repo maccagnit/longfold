@@ -392,7 +392,7 @@ function unsupportedQuotes(summary, source) {
   return [...summary.matchAll(/`([^`\n]+)`|"([^"\n]{8,})"/g)].some(m => !source.includes(m[1] ?? m[2]));
 }
 
-export async function compact(event, { summarize, key, fetchImpl, activeGoal, now = () => performance.now(), summaryTimeoutMs = LIMITS.summaryTimeoutMs } = {}) {
+export async function compact(event, { summarize, jevEnabled = false, key, fetchImpl, activeGoal, now = () => performance.now(), summaryTimeoutMs = LIMITS.summaryTimeoutMs } = {}) {
   event.signal?.throwIfAborted();
   const start = now();
   const plan = makePlan(event, activeGoal);
@@ -404,7 +404,7 @@ export async function compact(event, { summarize, key, fetchImpl, activeGoal, no
   const pinsFit = () => tokens(checkpoint(plan.pins, "", plan.files, false)) <= plan.maxCheckpointTokens;
   if (plan.pins.reduce((n, p) => n + tokens(p.text), 0) > LIMITS.pinTokens || !pinsFit()) bound();
   if (!pinsFit()) return { cancel: true, reason: "protected_text_exceeds_budget" };
-  const decision = await select(plan.candidates, plan.goal, { key, signal: event.signal, fetchImpl });
+  const decision = await select(plan.candidates, plan.goal, { jevEnabled, key, signal: event.signal, fetchImpl });
   const evidence = plan.candidates.filter((_, i) => decision.choices[i] !== "ARCHIVE");
   const exact = [];
   plan.candidates.forEach((c, i) => { if (["KEEP", "UNCERTAIN"].includes(decision.choices[i])) exact.push(c); });

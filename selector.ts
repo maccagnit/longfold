@@ -28,9 +28,11 @@ export function validChoice(answer) {
     p[answer.choice] >= Math.max(...Object.values(p)) - 1e-6;
 }
 
-export async function select(candidates, goal, { key, signal, fetchImpl = fetch, timeoutMs = 2500 } = {}) {
-  const fallback = { choices: candidates.map(() => "SUMMARIZE"), status: "missing_key", requests: 0, inputTokens: 0 };
-  if (!key || !candidates.length) return fallback;
+export async function select(candidates, goal, { jevEnabled = false, key, signal, fetchImpl = fetch, timeoutMs = 2500 } = {}) {
+  const fallback = { choices: candidates.map(() => "SUMMARIZE"), status: "disabled", requests: 0, inputTokens: 0 };
+  if (jevEnabled !== true) return fallback;
+  if (!key) return { ...fallback, status: "missing_key" };
+  if (!candidates.length) return { ...fallback, status: "no_candidates" };
   if (candidates.length > 8) throw new Error("Selector input budget exceeded");
   // Shorten code-heavy excerpts if JSON escaping doubles their size.
   const payloadFor = max => ({
